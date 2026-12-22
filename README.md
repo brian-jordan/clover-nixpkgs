@@ -14,6 +14,7 @@ NixOS for a Jetson Orin Nano devkit, built on
 | `nixos/hardware/` | One file per board |
 | `nixos/mission-systems/` | One file per final system |
 | `tools/linux-builder/` | VM on the Mac that runs Linux builds |
+| `tools/deploy/` | Updates a running board over the local network |
 | `tools/flash-usb/` | USB drives for flashing firmware from an x86_64 machine |
 
 New mission system: add `nixos/mission-systems/<name>.nix` (import a board, set
@@ -118,10 +119,25 @@ built-in one doesn't work in Ubuntu.
    It unpacks into `/nix`, flashes, and deletes `/nix` again. Shut down, remove the jumper,
    and the 2016 MacBook starts macOS as before.
 
+## Update a board
+
+From the Mac, with the board cabled to it or on the same LAN:
+
+```shell
+./tools/deploy/deploy.sh watchdog   # build this repo, copy it to the board, set it for next boot
+ssh watchdog sudo reboot            # start it
+```
+
+The script adds `Host watchdog` to `~/.ssh/config` if needed. If the Mac has no address on
+`192.168.6.0/24`, it sets the Ethernet port cabled straight to the board to `192.168.6.4`
+(asks for your Mac password; a port on a LAN with DHCP is left alone). It checks that the board
+answers as `watchdog` before changing anything on it. After reinstalling a
+board, clear its old host key with `ssh-keygen -R watchdog`. To undo an update, choose the
+previous generation in the boot menu, or run `sudo nixos-rebuild switch --rollback` on the board.
+
 ## Maintenance
 
 ```shell
-sudo nixos-rebuild switch --flake .#watchdog   # on the device
 nix flake check --no-build
 nix fmt
 nix flake update [jetpack-nixos]
