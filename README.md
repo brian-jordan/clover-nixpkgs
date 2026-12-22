@@ -13,6 +13,8 @@ NixOS for a Jetson Orin Nano devkit, built on
 | `modules/imager.nix` | USB installer carrying a mission system and the password hash |
 | `nixos/hardware/` | One file per board |
 | `nixos/mission-systems/` | One file per final system |
+| `tools/linux-builder/` | VM on the Mac that runs Linux builds |
+| `tools/flash-usb/` | USB drives for flashing firmware from an x86_64 machine |
 
 New mission system: add `nixos/mission-systems/<name>.nix` (import a board, set
 `networking.hostName` and `system.stateVersion`), add `<name>` to `missionSystems`, `git add` it.
@@ -53,8 +55,7 @@ The ISO contains the password hash. Keep the ISO and USB drive private.
    sudo dd if=result/iso/watchdog-installer.iso of=/dev/rdiskN bs=4m status=progress
    ```
 
-2. If needed, flash firmware: put the device in recovery mode, then run
-   `sudo ./result/bin/initrd-flash-orin-nano-devkit` from `watchdog-flash` on x86_64 Linux.
+2. If needed, flash firmware (see [Firmware](#firmware)).
 3. Boot the USB. It auto-logs in as `nixos` on the console. For SSH, set a password with `passwd`.
 4. Partition and mount the NVMe (erases it):
 
@@ -70,6 +71,40 @@ The ISO contains the password hash. Keep the ISO and USB drive private.
    ```
 
 5. `sudo install-mission-system && sudo reboot`
+
+## Firmware
+
+Flashing needs x86_64 Linux. Use the 2016 MacBook Pro booted from an Ubuntu live USB, which
+leaves macOS untouched. You need two USB drives, a USB-C hub, and a USB keyboard in case the
+built-in one doesn't work in Ubuntu.
+
+1. On the Mac, make the Ubuntu drive (8 GB or more; erases it):
+
+   ```shell
+   diskutil list external
+   ./tools/flash-usb/ubuntu-usb.sh /dev/diskN
+   ```
+
+2. Make the flash drive (erases it):
+
+   ```shell
+   diskutil eraseDisk ExFAT FLASH /dev/diskN
+   ./tools/flash-usb/prepare.sh /Volumes/FLASH watchdog
+   diskutil eject /Volumes/FLASH
+   ```
+
+3. Put the Jetson in recovery mode: power off, connect FC REC to GND on the button header,
+   power on. Connect its USB-C port to the 2016 MacBook, directly rather than through the hub.
+4. Boot the 2016 MacBook from the Ubuntu drive: hold Option at startup, choose EFI Boot, then
+   Try Ubuntu.
+5. Plug in the flash drive, open Terminal and run:
+
+   ```shell
+   sudo bash /media/$USER/FLASH/flash.sh
+   ```
+
+   It unpacks into `/nix`, flashes, and deletes `/nix` again. Shut down, remove the jumper,
+   and the 2016 MacBook starts macOS as before.
 
 ## Maintenance
 
