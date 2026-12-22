@@ -39,9 +39,9 @@ VM creates its disk and boots. Wait a minute and run it again.
 ## Build
 
 ```shell
-nix build .#watchdog-toplevel
-nix build .#watchdog-flash   # runs on x86_64 Linux
-CLOVER_HASH="$(op read 'op://clover/sudo-auth/hash')" nix build --impure .#watchdog-iso
+nix build --print-out-paths .#watchdog-toplevel
+nix build --print-out-paths .#watchdog-flash   # runs on x86_64 Linux
+CLOVER_HASH="$(op read 'op://clover/sudo-auth/hash')" nix build --print-out-paths --impure .#watchdog-iso
 ```
 
 The ISO contains the password hash. Keep the ISO and USB drive private.
@@ -55,8 +55,9 @@ The ISO contains the password hash. Keep the ISO and USB drive private.
    sudo dd if=result/iso/watchdog-installer.iso of=/dev/rdiskN bs=4m status=progress
    ```
 
-2. If needed, flash firmware (see [Firmware](#firmware)).
-3. Boot the USB. It auto-logs in as `nixos` on the console. For SSH, set a password with `passwd`.
+2. If needed, flash firmware (see [Firmware](#firmware)), then remove the FC REC jumper.
+3. Open the [console](#console), plug in the USB drive and power on. If it doesn't boot the USB,
+   press Esc and choose it in Boot Manager. The installer logs in as `nixos`.
 4. Partition and mount the NVMe (erases it):
 
    ```shell
@@ -70,7 +71,17 @@ The ISO contains the password hash. Keep the ISO and USB drive private.
    sudo mount --mkdir -o umask=0077 /dev/disk/by-label/BOOT /mnt/boot
    ```
 
-5. `sudo install-mission-system && sudo reboot`
+5. `sudo install-mission-system && sudo reboot`, and remove the USB drive.
+
+### Console
+
+Connect a 3.3 V USB-to-serial adapter to the UART pins on the J14 button header: adapter TX to
+RXD, RX to TXD, GND to GND. Then:
+
+```shell
+tio --list                              # find the adapter
+tio -b 115200 /dev/tty.usbserial-XXXX   # Ctrl-T Q to quit
+```
 
 ## Firmware
 
@@ -97,7 +108,8 @@ built-in one doesn't work in Ubuntu.
    power on. Connect its USB-C port to the 2016 MacBook, directly rather than through the hub.
 4. Boot the 2016 MacBook from the Ubuntu drive: hold Option at startup, choose EFI Boot, then
    Try Ubuntu.
-5. Plug in the flash drive, open Terminal and run:
+5. Open Terminal and check for the Jetson: `lsusb | grep 0955` lists `NVIDIA Corp. APX`.
+6. Plug in the flash drive and run:
 
    ```shell
    sudo bash /media/$USER/FLASH/flash.sh
