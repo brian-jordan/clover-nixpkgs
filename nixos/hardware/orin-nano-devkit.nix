@@ -1,9 +1,19 @@
+{ pkgs, ... }:
 {
   hardware.nvidia-jetpack = {
     som = "orin-nano";
     carrierBoard = "devkit";
     super = true;
   };
+
+  # Firmware for Linux's driver for the devkit's Realtek Wi-Fi card (rtw88_8822ce)
+  hardware.firmware = [
+    (pkgs.runCommand "rtw8822c-firmware" { } ''
+      install -Dm0444 -t $out/lib/firmware/rtw88 \
+        ${pkgs.linux-firmware}/lib/firmware/rtw88/rtw8822c_fw.bin \
+        ${pkgs.linux-firmware}/lib/firmware/rtw88/rtw8822c_wow_fw.bin
+    '')
+  ];
 
   networking.networkmanager.ensureProfiles.profiles.ethernet = {
     connection = {

@@ -1,5 +1,13 @@
 { pkgs, ... }:
 
+let
+  # Home Wi-Fi router, and Cloudflare's time servers by address because there is no DNS.
+  router = "10.0.0.1";
+  timeServers = [
+    "162.159.200.1"
+    "162.159.200.123"
+  ];
+in
 {
   nix.settings = {
     experimental-features = [
@@ -34,6 +42,44 @@
   time.timeZone = "UTC";
 
   networking.networkmanager.enable = true;
+
+  systemd.services.NetworkManager-ensure-profiles.serviceConfig.EnvironmentFile = [
+    "-/etc/secrets/wifi.env"
+  ];
+
+  networking.networkmanager.ensureProfiles.profiles.home-wifi = {
+    connection = {
+      id = "home-wifi";
+      type = "wifi";
+    };
+    wifi = {
+      mode = "infrastructure";
+      ssid = "$HOME_WIFI_SSID";
+    };
+    wifi-security = {
+      key-mgmt = "wpa-psk";
+      psk = "$HOME_WIFI_PASSWORD";
+    };
+    ipv4 = {
+      method = "auto";
+      never-default = true; # no default route, so no internet
+      ignore-auto-dns = true;
+      route1 = "${builtins.elemAt timeServers 0}/32,${router}";
+      route2 = "${builtins.elemAt timeServers 1}/32,${router}";
+    };
+    ipv6.method = "disabled";
+  };
+
+  networking.timeServers = timeServers;
+
+  # <hostname>.local on the LAN, for ssh clover@watchdog.local.
+  services.avahi = {
+    enable = true;
+    publish = {
+      enable = true;
+      addresses = true;
+    };
+  };
 
   services.openssh = {
     enable = true;
