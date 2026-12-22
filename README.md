@@ -13,6 +13,8 @@ NixOS for a Jetson Orin Nano devkit, built on
 | `modules/imager.nix` | USB installer carrying a mission system and the password hash |
 | `nixos/hardware/` | One file per board |
 | `nixos/mission-systems/` | One file per final system |
+| `tools/linux-builder/` | VM on the Mac that runs Linux builds |
+| `tools/flash-usb/` | USB drives for flashing firmware from an x86_64 machine |
 
 New mission system: add `nixos/mission-systems/<name>.nix` (import a board, set
 `networking.hostName` and `system.stateVersion`), add `<name>` to `missionSystems`, `git add` it.
@@ -37,9 +39,9 @@ VM creates its disk and boots. Wait a minute and run it again.
 ## Build
 
 ```shell
-nix build .#watchdog-toplevel
-nix build .#watchdog-flash   # runs on x86_64 Linux
-CLOVER_HASH="$(op read 'op://clover/sudo-auth/hash')" nix build --impure .#watchdog-iso
+nix build --print-out-paths .#watchdog-toplevel
+nix build --print-out-paths .#watchdog-flash   # runs on x86_64 Linux
+CLOVER_HASH="$(op read 'op://clover/sudo-auth/hash')" nix build --print-out-paths --impure .#watchdog-iso
 ```
 
 The ISO contains the password hash. Keep the ISO and USB drive private.
@@ -53,9 +55,9 @@ The ISO contains the password hash. Keep the ISO and USB drive private.
    sudo dd if=result/iso/watchdog-installer.iso of=/dev/rdiskN bs=4m status=progress
    ```
 
-2. If needed, flash firmware: put the device in recovery mode, then run
-   `sudo ./result/bin/initrd-flash-orin-nano-devkit` from `watchdog-flash` on x86_64 Linux.
-3. Boot the USB. It auto-logs in as `nixos` on the console. For SSH, set a password with `passwd`.
+2. If needed, flash firmware (see [Firmware](#firmware)), then remove the FC REC jumper.
+3. Open the [console](#console), plug in the USB drive and power on. If it doesn't boot the USB,
+   press Esc and choose it in Boot Manager. The installer logs in as `nixos`.
 4. Partition and mount the NVMe (erases it):
 
    ```shell
@@ -69,7 +71,52 @@ The ISO contains the password hash. Keep the ISO and USB drive private.
    sudo mount --mkdir -o umask=0077 /dev/disk/by-label/BOOT /mnt/boot
    ```
 
-5. `sudo install-mission-system && sudo reboot`
+5. `sudo install-mission-system && sudo reboot`, and remove the USB drive.
+
+### Console
+
+Connect a 3.3 V USB-to-serial adapter to the UART pins on the J14 button header: adapter TX to
+RXD, RX to TXD, GND to GND. Then:
+
+```shell
+tio --list                              # find the adapter
+tio -b 115200 /dev/tty.usbserial-XXXX   # Ctrl-T Q to quit
+```
+
+## Firmware
+
+Flashing needs x86_64 Linux. Use the 2016 MacBook Pro booted from an Ubuntu live USB, which
+leaves macOS untouched. You need two USB drives, a USB-C hub, and a USB keyboard in case the
+built-in one doesn't work in Ubuntu.
+
+1. On the Mac, make the Ubuntu drive (8 GB or more; erases it):
+
+   ```shell
+   diskutil list external
+   ./tools/flash-usb/ubuntu-usb.sh /dev/diskN
+   ```
+
+2. Make the flash drive (erases it):
+
+   ```shell
+   diskutil eraseDisk ExFAT FLASH /dev/diskN
+   ./tools/flash-usb/prepare.sh /Volumes/FLASH watchdog
+   diskutil eject /Volumes/FLASH
+   ```
+
+3. Put the Jetson in recovery mode: power off, connect FC REC to GND on the button header,
+   power on. Connect its USB-C port to the 2016 MacBook, directly rather than through the hub.
+4. Boot the 2016 MacBook from the Ubuntu drive: hold Option at startup, choose EFI Boot, then
+   Try Ubuntu.
+5. Open Terminal and check for the Jetson: `lsusb | grep 0955` lists `NVIDIA Corp. APX`.
+6. Plug in the flash drive and run:
+
+   ```shell
+   sudo bash /media/$USER/FLASH/flash.sh
+   ```
+
+   It unpacks into `/nix`, flashes, and deletes `/nix` again. Shut down, remove the jumper,
+   and the 2016 MacBook starts macOS as before.
 
 ## Maintenance
 
