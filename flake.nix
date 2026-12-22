@@ -64,7 +64,7 @@
             (import ./modules/imager.nix {
               inherit missionSystem;
               # Only set with --impure. See README.md.
-              passwordHashFile = builtins.getEnv "CLOVER_HASH_FILE";
+              passwordHash = builtins.getEnv "CLOVER_HASH";
             })
           ];
         }).config.system.build.isoImage;
@@ -72,10 +72,20 @@
     {
       nixosConfigurations = missionSystems;
 
-      # iso-watchdog, and one more for each other mission system.
-      packages.aarch64-linux = lib.mapAttrs' (
-        name: missionSystem: lib.nameValuePair "iso-${name}" (mkIso missionSystem)
-      ) missionSystems;
+      packages = lib.genAttrs devSystems (
+        system:
+        lib.concatMapAttrs (name: missionSystem: {
+          "${name}-toplevel" = missionSystem.config.system.build.toplevel;
+          "${name}-flash" = missionSystem.config.system.build.flashScript;
+          "${name}-iso" = mkIso missionSystem;
+        }) missionSystems
+        # The VM that runs Linux builds on this Mac. Installed by tools/linux-builder/setup.sh.
+        // lib.optionalAttrs (system == "aarch64-darwin") {
+          linux-builder = nixpkgs.legacyPackages.aarch64-darwin.darwin.linux-builder-vz.override {
+            modules = [ ./tools/linux-builder/builder.nix ];
+          };
+        }
+      );
 
       formatter = lib.genAttrs devSystems (system: nixpkgs.legacyPackages.${system}.nixfmt-tree);
     };

@@ -1,6 +1,7 @@
 {
   missionSystem,
-  passwordHashFile,
+  # The clover password hash, or "" if it was not given.
+  passwordHash,
 }:
 {
   lib,
@@ -13,30 +14,21 @@ let
   name = missionSystem.config.networking.hostName;
   inherit (missionSystem.config.system.build) toplevel;
 
-  passwordHash =
+  passwordHashFile =
     pkgs.runCommand "clover-password-hash"
       {
-        hashFile =
-          if passwordHashFile == "" then
-            ""
-          else if lib.hasPrefix "/" passwordHashFile then
-            builtins.path {
-              path = passwordHashFile;
-              name = "clover-password-hash-source";
-            }
-          else
-            throw "CLOVER_HASH_FILE must be an absolute path";
+        hash = passwordHash;
       }
       ''
-        if [ -z "$hashFile" ]; then
-          echo "error: set CLOVER_HASH_FILE and build with --impure. See README.md." >&2
+        if [ -z "$hash" ]; then
+          echo "error: set CLOVER_HASH and build with --impure. See README.md." >&2
           exit 1
         fi
-        if ! grep -qE '^[$]y[$][./A-Za-z0-9$]+$' "$hashFile" || [ "$(wc -l < "$hashFile")" -gt 1 ]; then
-          echo "error: CLOVER_HASH_FILE does not contain one yescrypt hash" >&2
+        if [[ "$hash" == *$'\n'* ]] || ! printf '%s' "$hash" | grep -qxE '[$]y[$][./A-Za-z0-9$]+'; then
+          echo "error: CLOVER_HASH is not one yescrypt hash" >&2
           exit 1
         fi
-        cp "$hashFile" "$out"
+        printf '%s\n' "$hash" > "$out"
       '';
 
   install = pkgs.writeShellApplication {
@@ -55,7 +47,7 @@ let
       done
 
       install -d -m 700 -o root -g root /mnt/etc/secrets
-      install -m 600 -o root -g root ${passwordHash} /mnt/etc/secrets/clover-password.hash
+      install -m 600 -o root -g root ${passwordHashFile} /mnt/etc/secrets/clover-password.hash
 
       # Root gets no password. The clover user has sudo.
       nixos-install --no-root-passwd --system ${toplevel}
