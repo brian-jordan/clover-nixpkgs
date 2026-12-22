@@ -35,7 +35,7 @@ install)
 
   # Evaluate the flake as the repo's owner: git refuses repos owned by another user.
   runner="$(sudo -H -u "${SUDO_USER:-root}" "$nix" build --no-link --print-out-paths "$repo#linux-builder.run-builder")"
-  "$nix" build --out-link "$state/runner" "$runner"
+  HOME=/var/root "$nix" build --out-link "$state/runner" "$runner"
 
   cat > "$ssh_conf" <<EOF
 Host linux-builder

@@ -31,6 +31,9 @@ nix config show external-builders              # must be empty
 The VM starts on the first Linux build and stops after 10 idle minutes. Log:
 `/var/log/linux-builder.log`.
 
+The first build after installing can fail with `failed to start SSH master connection` while the
+VM creates its disk and boots. Wait a minute and run it again.
+
 ## Build
 
 ```shell
