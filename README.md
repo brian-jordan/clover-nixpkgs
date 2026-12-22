@@ -8,13 +8,13 @@ NixOS for a Jetson Orin Nano devkit, built on
 | Path | Contents |
 | --- | --- |
 | `flake.nix` | Inputs, `missionSystems` list, build outputs |
-| `modules/common.nix` | All mission systems: Nix, SSH, users, bootloader, filesystems |
+| `modules/common.nix` | All mission systems: Nix, SSH, users, bootloader, filesystems, home Wi-Fi |
 | `modules/jetson.nix` | All Jetson systems and installers |
 | `modules/imager.nix` | USB installer carrying a mission system and the password hash |
 | `nixos/hardware/` | One file per board |
 | `nixos/mission-systems/` | One file per final system |
 | `tools/linux-builder/` | VM on the Mac that runs Linux builds |
-| `tools/deploy/` | Updates a running board over the local network |
+| `tools/deploy/` | Updates a running board over Wi-Fi or Ethernet |
 | `tools/flash-usb/` | USB drives for flashing firmware from an x86_64 machine |
 
 New mission system: add `nixos/mission-systems/<name>.nix` (import a board, set
@@ -42,10 +42,14 @@ VM creates its disk and boots. Wait a minute and run it again.
 ```shell
 nix build --print-out-paths .#watchdog-toplevel
 nix build --print-out-paths .#watchdog-flash   # runs on x86_64 Linux
-CLOVER_HASH="$(op read 'op://clover/sudo-auth/hash')" nix build --print-out-paths --impure .#watchdog-iso
+CLOVER_HASH="$(op read 'op://clover/sudo-auth/hash')" \
+CLOVER_WIFI_SSID="$(op read 'op://clover/home-wifi/ssid')" \
+CLOVER_WIFI_PASSWORD="$(op read 'op://clover/home-wifi/password')" \
+  nix build --print-out-paths --impure .#watchdog-iso
 ```
 
-The ISO contains the password hash. Keep the ISO and USB drive private.
+The ISO contains the password hash and the home Wi-Fi password. Keep the ISO and USB drive
+private.
 
 ## Install
 
@@ -119,22 +123,20 @@ built-in one doesn't work in Ubuntu.
    It unpacks into `/nix`, flashes, and deletes `/nix` again. Shut down, remove the jumper,
    and the 2016 MacBook starts macOS as before.
 
-## Update a board
+## Access and updates
 
-From the Mac, with the board cabled to it or on the same LAN:
+Boards join the home Wi-Fi (`op://clover/home-wifi`, written by the installer) as a LAN only,
+with no internet except Cloudflare's time servers. `deploy.sh` adds the SSH entry it uses:
+`watchdog` (Wi-Fi, `watchdog.local`) or `watchdog-local` (Ethernet cable, `192.168.6.2`).
 
 ```shell
-./tools/deploy/deploy.sh watchdog   # build this repo, copy it to the board, set it for next boot
-ssh watchdog sudo reboot            # start it
+./tools/deploy/deploy.sh watchdog      # build, copy to the board, set for next boot (Wi-Fi)
+./tools/deploy/deploy.sh -l watchdog   # the same over the cable
+ssh watchdog sudo reboot               # start it (or: ssh watchdog-local ...)
 ```
 
-The script adds `Host watchdog` to `~/.ssh/config` if needed. If the Mac has no address on
-`192.168.6.0/24`, it sets the Ethernet port cabled straight to the board to `192.168.6.4`
-(asks for your Mac password; a port on a LAN with DHCP is left alone). It checks that the board
-answers as `watchdog` before changing anything on it, and reads the board's sudo password from
-1Password (`op://clover/sudo-auth/password`). After reinstalling a
-board, clear its old host key with `ssh-keygen -R watchdog`. To undo an update, choose the
-previous generation in the boot menu, or run `sudo nixos-rebuild switch --rollback` on the board.
+`-l` sets the Mac's cabled Ethernet port to `192.168.6.4` if needed. After reinstalling a board,
+run `ssh-keygen -R watchdog`. To undo an update, choose the previous generation in the boot menu.
 
 ## Maintenance
 

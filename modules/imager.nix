@@ -1,7 +1,8 @@
 {
   missionSystem,
-  # The clover password hash, or "" if it was not given.
   passwordHash,
+  wifiSsid,
+  wifiPassword,
 }:
 {
   lib,
@@ -31,6 +32,28 @@ let
         printf '%s\n' "$hash" > "$out"
       '';
 
+  wifiEnvFile =
+    pkgs.runCommand "clover-wifi-env"
+      {
+        ssid = wifiSsid;
+        password = wifiPassword;
+      }
+      ''
+        if [ -z "$ssid" ] || [ -z "$password" ]; then
+          echo "error: set CLOVER_WIFI_SSID and CLOVER_WIFI_PASSWORD. See README.md." >&2
+          exit 1
+        fi
+        if [[ "$ssid$password" == *[\'\\]* || "$ssid$password" == *$'\n'* ]]; then
+          echo "error: the Wi-Fi name or password contains ' or \\ or a line break" >&2
+          exit 1
+        fi
+        if [ "''${#password}" -lt 8 ] || [ "''${#password}" -gt 63 ]; then
+          echo "error: CLOVER_WIFI_PASSWORD must be 8 to 63 characters" >&2
+          exit 1
+        fi
+        printf "HOME_WIFI_SSID='%s'\nHOME_WIFI_PASSWORD='%s'\n" "$ssid" "$password" > "$out"
+      '';
+
   install = pkgs.writeShellApplication {
     name = "install-mission-system";
     runtimeInputs = [ pkgs.util-linux ];
@@ -48,6 +71,7 @@ let
 
       install -d -m 700 -o root -g root /mnt/etc/secrets
       install -m 600 -o root -g root ${passwordHashFile} /mnt/etc/secrets/clover-password.hash
+      install -m 600 -o root -g root ${wifiEnvFile} /mnt/etc/secrets/wifi.env
 
       # Root gets no password. The clover user has sudo.
       nixos-install --no-root-passwd --system ${toplevel}
