@@ -131,7 +131,8 @@ ssh watchdog sudo reboot            # start it
 The script adds `Host watchdog` to `~/.ssh/config` if needed. If the Mac has no address on
 `192.168.6.0/24`, it sets the Ethernet port cabled straight to the board to `192.168.6.4`
 (asks for your Mac password; a port on a LAN with DHCP is left alone). It checks that the board
-answers as `watchdog` before changing anything on it. After reinstalling a
+answers as `watchdog` before changing anything on it, and reads the board's sudo password from
+1Password (`op://clover/sudo-auth/password`). After reinstalling a
 board, clear its old host key with `ssh-keygen -R watchdog`. To undo an update, choose the
 previous generation in the boot menu, or run `sudo nixos-rebuild switch --rollback` on the board.
 
@@ -146,5 +147,6 @@ nix flake check --no-build --override-input jetpack-nixos ../jetpack-nixos
 
 ## Password
 
-`passwd` on the device persists across rebuilds. For new ISOs, update `password` and `hash`
+`passwd` on the device persists across rebuilds; also update `password` in `clover/sudo-auth`,
+which `deploy.sh` uses. For new ISOs, update `password` and `hash`
 (`nix run nixpkgs#mkpasswd -- -m yescrypt`) in the 1Password item `clover/sudo-auth`.

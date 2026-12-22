@@ -55,6 +55,10 @@ ping -c 3 -t 5 -q "$ip" >/dev/null || fail "$ip does not answer. Is the board on
 [ "$(ssh "$name" hostname)" = "$name" ] || fail "the board at $ip is not $name"
 
 toplevel="$(nix build --no-link --print-out-paths "$repo#$name-toplevel")"
-nix copy --to "ssh-ng://$name" "$toplevel"
-ssh -t "$name" "sudo nix-env -p /nix/var/nix/profiles/system --set $toplevel && sudo $toplevel/bin/switch-to-configuration boot"
+# Built here, so unsigned; the board accepts it because clover is a trusted Nix user.
+nix copy --no-check-sigs --to "ssh-ng://$name" "$toplevel"
+# The board's sudo password comes from 1Password on stdin, never on screen or in a variable.
+# shellcheck disable=SC2029 # $toplevel is meant to expand here, on the Mac
+op read op://clover/sudo-auth/password |
+  ssh "$name" "sudo -S -p '' sh -c 'nix-env -p /nix/var/nix/profiles/system --set $toplevel && $toplevel/bin/switch-to-configuration boot'"
 echo "Done. To start it now: ssh $name sudo reboot"
