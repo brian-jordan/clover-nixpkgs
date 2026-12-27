@@ -100,6 +100,8 @@ in
         CacheDirectory = "camerad";
         Restart = "always";
         RestartSec = 2;
+        # Zenoh mlocks its frame pool: 8 full-size IMX219 frames are 92.5 MiB.
+        LimitMEMLOCK = "100M";
         # nvargus-daemon's socket is /tmp/argus_socket, so no PrivateTmp.
         # Zenoh shared memory lives in /dev/shm, so no PrivateDevices.
         NoNewPrivileges = true;
