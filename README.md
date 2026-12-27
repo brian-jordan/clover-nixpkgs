@@ -145,9 +145,11 @@ run `ssh-keygen -R watchdog`. To undo an update, choose the previous generation 
 ```shell
 nix flake check --no-build
 nix fmt
-nix flake update [jetpack-nixos]
 nix flake check --no-build --override-input jetpack-nixos ../jetpack-nixos
 ```
+
+Inputs are pinned to a commit in `flake.nix`. To update one, set its `rev` to a newer commit on
+its `ref` (`git ls-remote <url> <ref>`), then run `nix flake lock`.
 
 ## Password
 

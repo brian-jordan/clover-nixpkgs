@@ -5,13 +5,15 @@
       "locked": {
         "lastModified": 1798348606,
         "narHash": "sha256-28FKYJTKvVo+1XhakCE1t5bfLTqoWs8OQRbeShOSxco=",
-        "ref": "refs/heads/master",
+        "ref": "master",
         "rev": "58cc9ca79b7d87a7a4d24da9daab3fbe663f3de4",
         "revCount": 6,
         "type": "git",
         "url": "ssh://git@github.com/brian-jordan/camerad"
       },
       "original": {
+        "ref": "master",
+        "rev": "58cc9ca79b7d87a7a4d24da9daab3fbe663f3de4",
         "type": "git",
         "url": "ssh://git@github.com/brian-jordan/camerad"
       }
@@ -51,31 +53,36 @@
       "locked": {
         "lastModified": 1797629197,
         "narHash": "sha256-apd8fTVfq0CY4MteHBIzxfsgC7PQbq9uuGbHD8Xs2Vc=",
-        "owner": "brian-jordan",
-        "repo": "jetpack-nixos",
+        "ref": "master",
         "rev": "bac51fdbfe4a9b446e681c1f01008e00da891c98",
-        "type": "github"
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/brian-jordan/jetpack-nixos"
       },
       "original": {
-        "owner": "brian-jordan",
-        "repo": "jetpack-nixos",
-        "type": "github"
+        "ref": "master",
+        "rev": "bac51fdbfe4a9b446e681c1f01008e00da891c98",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/brian-jordan/jetpack-nixos"
       }
     },
     "nixpkgs": {
       "locked": {
         "lastModified": 1797808816,
         "narHash": "sha256-vJFigjmXHH8iHNqF5rExgZeRZktXNgyxaGLo+jFnY28=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
+        "ref": "nixos-26.11",
         "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
-        "type": "github"
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/NixOS/nixpkgs"
       },
       "original": {
-        "owner": "NixOS",
         "ref": "nixos-26.11",
-        "repo": "nixpkgs",
-        "type": "github"
+        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/NixOS/nixpkgs"
       }
     },
     "root": {
