@@ -6,7 +6,7 @@
     super = true;
 
     # IMX219 on CAM0 and CAM1; an empty connector just fails to probe.
-    # Applied by UEFI: changing it needs a firmware reflash.
+    # Applied by UEFI: changing it needs a capsule update.
     flashScriptOverrides.additionalDtbOverlays = [
       "${config.hardware.deviceTree.dtbSource}/tegra234-p3767-camera-p3768-imx219-dual.dtbo"
     ];
