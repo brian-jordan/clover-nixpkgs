@@ -3,6 +3,8 @@
 {
   hardware.nvidia-jetpack.enable = true;
 
+  hardware.nvidia-jetpack.firmware.autoUpdate = true;
+
   hardware.graphics.enable = true;
 
   nixpkgs.hostPlatform = "aarch64-linux";
