@@ -9,16 +9,27 @@
       url = "github:brian-jordan/jetpack-nixos";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    camerad = {
+      url = "git+ssh://git@github.com/brian-jordan/camerad";
+      flake = false;
+    };
   };
 
   outputs =
     {
       nixpkgs,
       jetpack-nixos,
+      camerad,
       ...
     }:
     let
       inherit (nixpkgs) lib;
+
+      # This repo's packages, added to pkgs.
+      overlay = final: prev: {
+        camerad = final.callPackage ./pkgs/camerad.nix { src = camerad; };
+      };
 
       # Systems this repo is developed on; the hosts themselves are aarch64-linux.
       devSystems = [
@@ -32,8 +43,10 @@
         lib.nixosSystem {
           modules = [
             jetpack-nixos.nixosModules.default
+            { nixpkgs.overlays = [ overlay ]; }
             ./modules/common.nix
             ./modules/jetson.nix
+            ./modules/camerad.nix
             ./nixos/mission-systems/${name}.nix
           ];
         };

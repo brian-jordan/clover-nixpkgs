@@ -11,6 +11,8 @@ NixOS for a Jetson Orin Nano devkit, built on
 | `modules/common.nix` | All mission systems: Nix, SSH, users, bootloader, filesystems, home Wi-Fi |
 | `modules/jetson.nix` | All Jetson systems and installers |
 | `modules/imager.nix` | USB installer carrying a mission system and the password hash |
+| `modules/camerad.nix` | `services.camerad`: publishes CSI camera frames on Zenoh |
+| `pkgs/` | Packages added to `pkgs` (`camerad`) |
 | `nixos/hardware/` | One file per board |
 | `nixos/mission-systems/` | One file per final system |
 | `tools/linux-builder/` | VM on the Mac that runs Linux builds |
@@ -122,6 +124,19 @@ built-in one doesn't work in Ubuntu.
 
    It unpacks into `/nix`, flashes, and deletes `/nix` again. Shut down, remove the jumper,
    and the 2016 MacBook starts macOS as before.
+
+## Camera
+
+`watchdog` runs [camerad](https://github.com/brian-jordan/camerad) (`services.camerad` in
+`nixos/mission-systems/watchdog.nix`). The devkit's device tree overlay declares an IMX219 on both
+CSI connectors (`nixos/hardware/orin-nano-devkit.nix`). UEFI applies it, so it takes effect only
+after the firmware is flashed (see [Firmware](#firmware)). Argus numbers the cameras it finds from
+0: with one camera, `sensorId` is 0 on either connector. camerad and clover-apis are private and fetched over SSH while
+building; `nix flake update camerad` picks up new camerad commits.
+
+```shell
+ssh watchdog journalctl -u camerad -f
+```
 
 ## Access and updates
 
