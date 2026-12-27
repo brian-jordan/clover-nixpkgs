@@ -125,8 +125,6 @@ built-in one doesn't work in Ubuntu.
    It unpacks into `/nix`, flashes, and deletes `/nix` again. Shut down, remove the jumper,
    and the 2016 MacBook starts macOS as before.
 
-```
-
 ## Access and updates
 
 Boards join the home Wi-Fi (`op://clover/home-wifi`, written by the installer) as a LAN only,
