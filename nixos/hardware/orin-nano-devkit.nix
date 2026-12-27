@@ -1,9 +1,15 @@
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 {
   hardware.nvidia-jetpack = {
     som = "orin-nano";
     carrierBoard = "devkit";
     super = true;
+
+    # IMX219 on CAM0 and CAM1; an empty connector just fails to probe.
+    # Applied by UEFI: changing it needs a firmware reflash.
+    flashScriptOverrides.additionalDtbOverlays = [
+      "${config.hardware.deviceTree.dtbSource}/tegra234-p3767-camera-p3768-imx219-dual.dtbo"
+    ];
   };
 
   # Firmware for Linux's driver for the devkit's Realtek Wi-Fi card (rtw88_8822ce)

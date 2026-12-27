@@ -11,6 +11,8 @@ NixOS for a Jetson Orin Nano devkit, built on
 | `modules/common.nix` | All mission systems: Nix, SSH, users, bootloader, filesystems, home Wi-Fi |
 | `modules/jetson.nix` | All Jetson systems and installers |
 | `modules/imager.nix` | USB installer carrying a mission system and the password hash |
+| `modules/camerad.nix` | `services.camerad`: publishes CSI camera frames on Zenoh |
+| `pkgs/` | Packages added to `pkgs` (`camerad`) |
 | `nixos/hardware/` | One file per board |
 | `nixos/mission-systems/` | One file per final system |
 | `tools/linux-builder/` | VM on the Mac that runs Linux builds |
@@ -143,7 +145,6 @@ run `ssh-keygen -R watchdog`. To undo an update, choose the previous generation 
 ```shell
 nix flake check --no-build
 nix fmt
-nix flake update [jetpack-nixos]
 nix flake check --no-build --override-input jetpack-nixos ../jetpack-nixos
 ```
 
