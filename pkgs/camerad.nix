@@ -13,9 +13,6 @@ rustPlatform.buildRustPackage {
 
   cargoLock = {
     lockFile = "${src}/Cargo.lock";
-    # clover-apis is a private repository fetched over SSH. builtins.fetchGit
-    # fetches it while evaluating, with your SSH keys, which a sandboxed
-    # fetcher could not use.
     allowBuiltinFetchGit = true;
   };
 
