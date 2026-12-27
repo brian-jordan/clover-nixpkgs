@@ -148,9 +148,6 @@ nix fmt
 nix flake check --no-build --override-input jetpack-nixos ../jetpack-nixos
 ```
 
-Inputs are pinned to a commit in `flake.nix`. To update one, set its `rev` to a newer commit on
-its `ref` (`git ls-remote <url> <ref>`), then run `nix flake lock`.
-
 ## Password
 
 `passwd` on the device persists across rebuilds; also update `password` in `clover/sudo-auth`,
