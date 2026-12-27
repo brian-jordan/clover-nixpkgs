@@ -9,6 +9,7 @@
     width = 1640;
     height = 1232;
     frameRate = 30;
+    namespace = "watchdog";
   };
 
   system.stateVersion = "26.11";
