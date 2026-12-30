@@ -15,5 +15,8 @@ ssh watchdog sudo reboot
 
 `tunnel.nix` runs a Cloudflare Tunnel, so devices signed in to the Cloudflare One Client (team
 `clover-access`) can reach the board away from home. The board can reach only Cloudflare's tunnel
-servers, `1.1.1.1` and the time servers. `deploy.sh` installs the tunnel's credentials from
-`clover/watchdog-tunnel` (`credentials`: the JSON file in base64).
+servers, `1.1.1.1` and the time servers.
+
+The tunnel, its routes and who may connect are set in the Cloudflare dashboard. Save the tunnel's
+token (`eyJ...`) as `token` in `clover/watchdog-tunnel`; `deploy.sh` installs it. New token: update
+the item, deploy and reboot.

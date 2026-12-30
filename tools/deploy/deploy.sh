@@ -75,14 +75,15 @@ crt="$(openssl req -x509 -key <(echo "$key") -CA <(echo "$ca_crt") -CAkey <(echo
   -addext "subjectAltName=DNS:$name.local")" ||
   fail "could not issue a certificate from clover/stream-ca"
 
-# Cloudflare Tunnel credentials, for systems that have a tunnel (watchdog/tunnel.nix).
-tunnels="$(nix eval --raw "$repo#nixosConfigurations.$name.config.services.cloudflared.tunnels" \
-  --apply 'tunnels: toString (builtins.attrNames tunnels)')"
-tunnel_credentials=
-if [ -n "$tunnels" ]; then
-  tunnel_credentials="$(op read "op://clover/$name-tunnel/credentials" | base64 --decode)"
-  [[ "$tunnel_credentials" == *"$tunnels"* ]] ||
-    fail "clover/$name-tunnel is not for the tunnel in the config ($tunnels)"
+# Cloudflare Tunnel token, for systems that have a tunnel (watchdog/tunnel.nix).
+tunnel_token=
+has_tunnel="$(nix eval "$repo#nixosConfigurations.$name.config.systemd.services" --apply 's: s ? cloudflared')"
+if $has_tunnel; then
+  tunnel_token="$(op read "op://clover/$name-tunnel/token")" || fail "no token in clover/$name-tunnel"
+  # base64 of JSON with an account (a), tunnel (t) and secret (s)
+  json="$(base64 --decode <<<"$tunnel_token" 2>/dev/null || true)"
+  [[ "$tunnel_token" != *$'\n'* && "$json" == '{'*'"a":'* && "$json" == *'"t":'* && "$json" == *'"s":'* ]] ||
+    fail "clover/$name-tunnel does not hold a tunnel token (it starts with eyJ)"
 fi
 
 # Built here, so unsigned; the board accepts it because clover is a trusted Nix user.
@@ -100,9 +101,9 @@ END
 cat > /etc/secrets/mediamtx.crt <<'END'
 $crt
 END
-if [ -n "$tunnels" ]; then
-cat > /etc/secrets/cloudflared.json <<'END'
-$tunnel_credentials
+if [ -n "$tunnel_token" ]; then
+cat > /etc/secrets/cloudflared.token <<'END'
+$tunnel_token
 END
 fi
 )

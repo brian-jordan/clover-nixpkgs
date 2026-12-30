@@ -1,10 +1,9 @@
 # Cloudflare Tunnel for remote SSH and video. It only dials out; no ports are opened.
-{ lib, ... }:
+# The tunnel's routes and access rules are in the Cloudflare dashboard (team clover-access).
+{ lib, pkgs, ... }:
 
 let
-  # TODO: placeholder. Replace with the real tunnel's ID (not a secret).
-  tunnelId = "00000000-0000-0000-0000-000000000000";
-  credentialsFile = "/etc/secrets/cloudflared.json"; # deploy.sh
+  tokenFile = "/etc/secrets/cloudflared.token"; # deploy.sh
 
   router = "10.0.0.1"; # as in nixos/base.nix
 
@@ -53,23 +52,54 @@ in
     lib.mapAttrsToList (name: addresses: lib.genAttrs addresses (_: [ name ])) edge
   );
 
-  services.cloudflared = {
-    enable = true;
-    tunnels.${tunnelId} = {
-      inherit credentialsFile;
-      warp-routing.enabled = true;
-      protocol = "quic"; # carries the video's UDP
-      default = "http_status:404";
-    };
-  };
+  # Not services.cloudflared: it has no option for a dashboard tunnel's token.
+  systemd.services.cloudflared = {
+    description = "Cloudflare Tunnel";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "network.target" ];
 
-  systemd.services."cloudflared-tunnel-${tunnelId}" = {
-    # Skipped, not failed, until deploy.sh has written the credentials.
-    unitConfig.ConditionPathExists = credentialsFile;
+    # Skipped, not failed, until deploy.sh has written the token.
+    unitConfig.ConditionPathExists = tokenFile;
     # Keep trying while the Wi-Fi or internet is down.
     startLimitIntervalSec = 0;
-    serviceConfig.RestartSec = 10;
+
     # Go's resolver, so the names in DNS answers (with a trailing dot) match networking.hosts.
     environment.GODEBUG = "netdns=go";
+
+    serviceConfig = {
+      # QUIC, to carry the video's UDP.
+      ExecStart = "${lib.getExe pkgs.cloudflared} tunnel --no-autoupdate --edge-ip-version 4 --protocol quic run --token-file %d/token";
+      LoadCredential = "token:${tokenFile}";
+      Restart = "always";
+      RestartSec = 10;
+
+      DynamicUser = true;
+      CapabilityBoundingSet = "";
+      LockPersonality = true;
+      MemoryDenyWriteExecute = true;
+      NoNewPrivileges = true;
+      PrivateDevices = true;
+      ProtectClock = true;
+      ProtectControlGroups = true;
+      ProtectHome = true;
+      ProtectHostname = true;
+      ProtectKernelLogs = true;
+      ProtectKernelModules = true;
+      ProtectKernelTunables = true;
+      ProtectSystem = "strict";
+      RestrictAddressFamilies = [
+        "AF_INET"
+        "AF_INET6"
+        "AF_NETLINK"
+        "AF_UNIX"
+      ];
+      RestrictNamespaces = true;
+      RestrictRealtime = true;
+      SystemCallArchitectures = "native";
+      SystemCallFilter = [
+        "@system-service"
+        "~@privileged"
+      ];
+    };
   };
 }
