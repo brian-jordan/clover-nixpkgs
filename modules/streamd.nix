@@ -98,6 +98,8 @@ in
         CacheDirectory = "streamd";
         Restart = "always";
         RestartSec = 2;
+        # Zenoh mlocks camerad's pool when mapping it. Same as camerad's.
+        LimitMEMLOCK = "100M";
         # No PrivateTmp/PrivateDevices: Zenoh SHM.
         NoNewPrivileges = true;
         ProtectSystem = "strict";
