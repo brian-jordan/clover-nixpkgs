@@ -17,6 +17,9 @@ ssh watchdog sudo reboot
 `clover-access`) can reach the board away from home. The board can reach only Cloudflare's tunnel
 servers, `1.1.1.1` and the time servers.
 
+Remote devices use the board's fixed address `10.77.0.1`, for both SSH and video. In the dashboard,
+route `10.77.0.1/32` to the tunnel.
+
 The tunnel, its routes and who may connect are set in the Cloudflare dashboard. Save the tunnel's
 token (`eyJ...`) as `token` in `clover/watchdog-tunnel`; `deploy.sh` installs it. New token: update
 the item, deploy and reboot.

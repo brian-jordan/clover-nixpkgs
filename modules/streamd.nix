@@ -49,6 +49,13 @@ in
       description = "H.264 bitrate in kbit/s.";
     };
 
+    additionalAddresses = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "10.77.0.1" ];
+      description = "Addresses viewers can use for the video besides the home Wi-Fi's.";
+    };
+
     logLevel = mkOption {
       type = types.str;
       default = "info";
@@ -146,6 +153,7 @@ in
         webrtcLocalTCPAddress = "";
         webrtcIPsFromInterfaces = true;
         webrtcIPsFromInterfacesList = [ wifi ];
+        webrtcAdditionalHosts = cfg.additionalAddresses;
         webrtcICEServers2 = [ ];
 
         rtmp = false;

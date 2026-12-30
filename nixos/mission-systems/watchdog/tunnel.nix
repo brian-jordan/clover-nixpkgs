@@ -5,6 +5,10 @@
 let
   tokenFile = "/etc/secrets/cloudflared.token"; # deploy.sh
 
+  # The board's address for remote devices; the dashboard routes it (/32) to the tunnel. Unlike the
+  # Wi-Fi address it never changes. On loopback, because only cloudflared connects to it.
+  address = "10.77.0.1";
+
   router = "10.0.0.1"; # as in nixos/base.nix
 
   # Tunnel servers, from Cloudflare's "Tunnel with firewall" page. Pinned: there is no DNS.
@@ -51,6 +55,15 @@ in
   networking.hosts = lib.mkMerge (
     lib.mapAttrsToList (name: addresses: lib.genAttrs addresses (_: [ name ])) edge
   );
+
+  networking.interfaces.lo.ipv4.addresses = [
+    {
+      inherit address;
+      prefixLength = 32;
+    }
+  ];
+
+  services.streamd.additionalAddresses = [ address ];
 
   # Not services.cloudflared: it has no option for a dashboard tunnel's token.
   systemd.services.cloudflared = {
