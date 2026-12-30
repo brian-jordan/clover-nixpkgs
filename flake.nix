@@ -11,7 +11,7 @@
     };
 
     camerad = {
-      url = "git+ssh://git@github.com/brian-jordan/camerad?ref=master&rev=58cc9ca79b7d87a7a4d24da9daab3fbe663f3de4";
+      url = "git+ssh://git@github.com/brian-jordan/camerad?ref=master&rev=b874f5b25ed14319684335a09e878e409668ac15";
       flake = false;
     };
   };

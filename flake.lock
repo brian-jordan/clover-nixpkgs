@@ -3,17 +3,17 @@
     "camerad": {
       "flake": false,
       "locked": {
-        "lastModified": 1798348606,
-        "narHash": "sha256-28FKYJTKvVo+1XhakCE1t5bfLTqoWs8OQRbeShOSxco=",
+        "lastModified": 1798647254,
+        "narHash": "sha256-ZBjpTmvz+XDVVPouofv7+L6dHJqYZK4KQ6V9621HkD0=",
         "ref": "master",
-        "rev": "58cc9ca79b7d87a7a4d24da9daab3fbe663f3de4",
-        "revCount": 6,
+        "rev": "b874f5b25ed14319684335a09e878e409668ac15",
+        "revCount": 9,
         "type": "git",
         "url": "ssh://git@github.com/brian-jordan/camerad"
       },
       "original": {
         "ref": "master",
-        "rev": "58cc9ca79b7d87a7a4d24da9daab3fbe663f3de4",
+        "rev": "b874f5b25ed14319684335a09e878e409668ac15",
         "type": "git",
         "url": "ssh://git@github.com/brian-jordan/camerad"
       }
