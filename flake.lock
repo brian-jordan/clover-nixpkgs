@@ -3,17 +3,17 @@
     "camerad": {
       "flake": false,
       "locked": {
-        "lastModified": 1798647254,
-        "narHash": "sha256-ZBjpTmvz+XDVVPouofv7+L6dHJqYZK4KQ6V9621HkD0=",
+        "lastModified": 1798655118,
+        "narHash": "sha256-xNVGHtKFFZi3Bwds/4lF+owEgs3V4yFLSXCsnvz10lU=",
         "ref": "master",
-        "rev": "b874f5b25ed14319684335a09e878e409668ac15",
-        "revCount": 9,
+        "rev": "ab1b0b8392b34dd7bcb134f5b04c291b3ab41dd0",
+        "revCount": 11,
         "type": "git",
         "url": "ssh://git@github.com/brian-jordan/camerad"
       },
       "original": {
         "ref": "master",
-        "rev": "b874f5b25ed14319684335a09e878e409668ac15",
+        "rev": "ab1b0b8392b34dd7bcb134f5b04c291b3ab41dd0",
         "type": "git",
         "url": "ssh://git@github.com/brian-jordan/camerad"
       }
@@ -89,7 +89,26 @@
       "inputs": {
         "camerad": "camerad",
         "jetpack-nixos": "jetpack-nixos",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "streamd": "streamd"
+      }
+    },
+    "streamd": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798655333,
+        "narHash": "sha256-uxAkoLgr/U21O9dV6l7KArgnp39Jlp6j9KLyTuOiOAs=",
+        "ref": "master",
+        "rev": "12a7b828c8d25d31223aeed7a50e13d10eb226d9",
+        "revCount": 5,
+        "type": "git",
+        "url": "ssh://git@github.com/brian-jordan/streamd"
+      },
+      "original": {
+        "ref": "master",
+        "rev": "12a7b828c8d25d31223aeed7a50e13d10eb226d9",
+        "type": "git",
+        "url": "ssh://git@github.com/brian-jordan/streamd"
       }
     }
   },

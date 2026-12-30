@@ -1,5 +1,5 @@
 {
-  imports = [ ../hardware/orin-nano-devkit.nix ];
+  imports = [ ../../hardware/orin-nano-devkit.nix ];
 
   networking.hostName = "watchdog";
 
@@ -11,6 +11,8 @@
     frameRate = 30;
     namespace = "watchdog";
   };
+
+  services.streamd.enable = true;
 
   system.stateVersion = "26.11";
 }

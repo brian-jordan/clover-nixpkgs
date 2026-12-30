@@ -11,7 +11,12 @@
     };
 
     camerad = {
-      url = "git+ssh://git@github.com/brian-jordan/camerad?ref=master&rev=b874f5b25ed14319684335a09e878e409668ac15";
+      url = "git+ssh://git@github.com/brian-jordan/camerad?ref=master&rev=ab1b0b8392b34dd7bcb134f5b04c291b3ab41dd0";
+      flake = false;
+    };
+
+    streamd = {
+      url = "git+ssh://git@github.com/brian-jordan/streamd?ref=master&rev=12a7b828c8d25d31223aeed7a50e13d10eb226d9";
       flake = false;
     };
   };
@@ -21,6 +26,7 @@
       nixpkgs,
       jetpack-nixos,
       camerad,
+      streamd,
       ...
     }:
     let
@@ -29,6 +35,7 @@
       # This repo's packages, added to pkgs.
       overlay = final: prev: {
         camerad = final.callPackage ./pkgs/camerad.nix { src = camerad; };
+        streamd = final.callPackage ./pkgs/streamd.nix { src = streamd; };
       };
 
       # Systems this repo is developed on; the hosts themselves are aarch64-linux.
@@ -44,14 +51,15 @@
           modules = [
             jetpack-nixos.nixosModules.default
             { nixpkgs.overlays = [ overlay ]; }
-            ./modules/common.nix
-            ./modules/jetson.nix
+            ./nixos/base.nix
+            ./nixos/jetson.nix
             ./modules/camerad.nix
-            ./nixos/mission-systems/${name}.nix
+            ./modules/streamd.nix
+            ./nixos/mission-systems/${name}/base.nix
           ];
         };
 
-      # Every final system. Each name is a file in nixos/mission-systems.
+      # Every final system. Each name is a directory in nixos/mission-systems.
       missionSystems = lib.genAttrs [
         "watchdog"
       ] mkMissionSystem;
@@ -62,7 +70,7 @@
         (lib.nixosSystem {
           modules = [
             jetpack-nixos.nixosModules.default
-            ./modules/jetson.nix
+            ./nixos/jetson.nix
             # Boot the same board, kernel and JetPack version as the mission system.
             {
               hardware.nvidia-jetpack = {
@@ -74,12 +82,13 @@
                   ;
               };
             }
-            (import ./modules/imager.nix {
+            (import ./nixos/imager.nix {
               inherit missionSystem;
               # Only set with --impure. See README.md.
               passwordHash = builtins.getEnv "CLOVER_HASH";
               wifiSsid = builtins.getEnv "CLOVER_WIFI_SSID";
               wifiPassword = builtins.getEnv "CLOVER_WIFI_PASSWORD";
+              viewerHash = builtins.getEnv "CLOVER_VIEWER_HASH";
             })
           ];
         }).config.system.build.isoImage;

@@ -21,6 +21,8 @@
     '')
   ];
 
+  networking.networkmanager.ensureProfiles.profiles.home-wifi.connection.interface-name = "wlP1p1s0"; # Wi-Fi card (PCIe domain 1)
+
   networking.networkmanager.ensureProfiles.profiles.ethernet = {
     connection = {
       id = "ethernet";

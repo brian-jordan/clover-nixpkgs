@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds a mission system from this repo (uncommitted changes included, untracked files
-# not), copies it to its board, and sets it for the next boot. Connects over Wi-Fi to
-# <name>.local, or with -l over an Ethernet cable to the board's fixed address.
+# not), copies it and its secrets to its board, and sets it for the next boot. Connects over
+# Wi-Fi to <name>.local, or with -l over an Ethernet cable to the board's fixed address.
 #   ./tools/deploy/deploy.sh [-l] <mission-system>
 set -euo pipefail
 
@@ -64,10 +64,34 @@ ping -c 3 -t 5 -q "$host" >/dev/null ||
 [ "$(ssh "$target" hostname)" = "$name" ] || fail "the board at $host is not $name"
 
 toplevel="$(nix build --no-link --print-out-paths "$repo#$name-toplevel")"
+# MediaMTX certificate from clover/stream-ca. Apple requires <= 825 days and serverAuth.
+openssl() { nix run --inputs-from "$repo" nixpkgs#openssl -- "$@" 2>/dev/null; }
+ca_key="$(op read op://clover/stream-ca/key | base64 --decode)"
+ca_crt="$(op read op://clover/stream-ca/cert | base64 --decode)"
+key="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256)"
+crt="$(openssl req -x509 -key <(echo "$key") -CA <(echo "$ca_crt") -CAkey <(echo "$ca_key") \
+  -days 800 -subj "/CN=$name.local" -addext "basicConstraints=critical,CA:FALSE" \
+  -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=serverAuth" \
+  -addext "subjectAltName=DNS:$name.local")"
+
 # Built here, so unsigned; the board accepts it because clover is a trusted Nix user.
 nix copy --no-check-sigs --to "ssh-ng://$target" "$toplevel"
-# The board's sudo password comes from 1Password on stdin, never on screen.
-# shellcheck disable=SC2029 # $toplevel is meant to expand here, on the Mac
-op read op://clover/sudo-auth/password |
-  ssh "$target" "sudo -S -p '' sh -c 'nix-env -p /nix/var/nix/profiles/system --set $toplevel && $toplevel/bin/switch-to-configuration boot'"
+# On stdin, never on screen: the sudo password, then the script.
+{
+  op read op://clover/sudo-auth/password
+  cat <<EOF
+set -eu
+(
+umask 077
+cat > /etc/secrets/mediamtx.key <<'END'
+$key
+END
+cat > /etc/secrets/mediamtx.crt <<'END'
+$crt
+END
+)
+nix-env -p /nix/var/nix/profiles/system --set $toplevel
+$toplevel/bin/switch-to-configuration boot
+EOF
+} | ssh "$target" "sudo -S -p '' sh -s"
 echo "Done. To start it now: ssh $target sudo reboot"
