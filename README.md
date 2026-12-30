@@ -10,6 +10,7 @@ NixOS for a Jetson Orin Nano devkit, built on
 | `flake.nix` | Inputs, `missionSystems` list, build outputs |
 | `modules/camerad.nix` | `services.camerad`: publishes CSI camera frames on Zenoh |
 | `modules/streamd.nix` | `services.streamd`: streams camerad's frames as H.264 via MediaMTX |
+| `modules/zenoh.nix` | The shared `zenoh` user, so Zenoh services can share memory |
 | `pkgs/` | Packages added to `pkgs` (`camerad`, `streamd`) |
 | `nixos/base.nix` | All mission systems: Nix, SSH, users, bootloader, filesystems, home Wi-Fi |
 | `nixos/jetson.nix` | All Jetson systems and installers |

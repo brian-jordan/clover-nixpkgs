@@ -16,11 +16,14 @@ let
   webrtcUdpPort = 8189;
 
   # Viewers use the home Wi-Fi.
-  wifi = config.networking.networkmanager.ensureProfiles.profiles.home-wifi.connection.interface-name;
+  inherit (config.networking.networkmanager.ensureProfiles.profiles) home-wifi;
+  wifi = home-wifi.connection.interface-name;
 
   creds = "/run/credentials/mediamtx.service";
 in
 {
+  imports = [ ./zenoh.nix ];
+
   options.services.streamd = {
     enable = lib.mkEnableOption "streamd, an H.264 streamer for camerad";
 
@@ -46,14 +49,6 @@ in
       description = "H.264 bitrate in kbit/s.";
     };
 
-    user = mkOption {
-      type = types.str;
-      default = "zenoh";
-      description = ''
-        Same as camerad's, to share memory. Users other than zenoh must exist.
-      '';
-    };
-
     logLevel = mkOption {
       type = types.str;
       default = "info";
@@ -63,13 +58,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    users = lib.mkIf (cfg.user == "zenoh") {
-      users.zenoh = {
-        isSystemUser = true;
-        group = "zenoh";
-      };
-      groups.zenoh = { };
-    };
+    zenoh.createUser = true;
 
     systemd.services.streamd = {
       description = "Stream camera frames to MediaMTX";
@@ -103,11 +92,13 @@ in
 
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
-        User = cfg.user;
-        Group = config.users.users.${cfg.user}.group;
+        # Shares memory with the other Zenoh services.
+        User = "zenoh";
+        Group = "zenoh";
         CacheDirectory = "streamd";
         Restart = "always";
         RestartSec = 2;
+        # No PrivateTmp/PrivateDevices: Zenoh SHM.
         NoNewPrivileges = true;
         ProtectSystem = "strict";
         ProtectHome = true;

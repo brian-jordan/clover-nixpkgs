@@ -12,6 +12,8 @@ let
   cfg = config.services.camerad;
 in
 {
+  imports = [ ./zenoh.nix ];
+
   options.services.camerad = {
     enable = lib.mkEnableOption "camerad, a CSI camera publisher for Zenoh";
 
@@ -48,15 +50,6 @@ in
       description = "Zenoh key prefix, e.g. robot1/camera/frame/full.";
     };
 
-    user = mkOption {
-      type = types.str;
-      default = "zenoh";
-      description = ''
-        Subscribers share memory only as this user (segments are mode 0600);
-        others get frames copied over loopback. Other users must exist.
-      '';
-    };
-
     logLevel = mkOption {
       type = types.str;
       default = "info";
@@ -68,13 +61,7 @@ in
   config = lib.mkIf cfg.enable {
     services.nvargus-daemon.enable = true;
 
-    users = lib.mkIf (cfg.user == "zenoh") {
-      users.zenoh = {
-        isSystemUser = true;
-        group = "zenoh";
-      };
-      groups.zenoh = { };
-    };
+    zenoh.createUser = true;
 
     systemd.services.camerad = {
       description = "Publish CSI camera frames on Zenoh";
@@ -103,8 +90,9 @@ in
 
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
-        User = cfg.user;
-        Group = config.users.users.${cfg.user}.group;
+        # Shares memory with the other Zenoh services.
+        User = "zenoh";
+        Group = "zenoh";
         # /dev/nvmap, /dev/nvhost-*
         SupplementaryGroups = [ "video" ];
         CacheDirectory = "camerad";
@@ -112,6 +100,7 @@ in
         RestartSec = 2;
         # Zenoh pool: 8 IMX219 frames = 92.5 MiB.
         LimitMEMLOCK = "100M";
+        # No PrivateTmp/PrivateDevices: /tmp/argus_socket, Zenoh SHM.
         NoNewPrivileges = true;
         ProtectSystem = "strict";
         ProtectHome = true;

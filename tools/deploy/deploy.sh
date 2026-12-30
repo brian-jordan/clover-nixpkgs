@@ -65,14 +65,15 @@ ping -c 3 -t 5 -q "$host" >/dev/null ||
 
 toplevel="$(nix build --no-link --print-out-paths "$repo#$name-toplevel")"
 # MediaMTX certificate from clover/stream-ca. Apple requires <= 825 days and serverAuth.
-openssl() { nix run --inputs-from "$repo" nixpkgs#openssl -- "$@" 2>/dev/null; }
+openssl() { nix run --inputs-from "$repo" nixpkgs#openssl -- "$@"; }
 ca_key="$(op read op://clover/stream-ca/key | base64 --decode)"
 ca_crt="$(op read op://clover/stream-ca/cert | base64 --decode)"
 key="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256)"
 crt="$(openssl req -x509 -key <(echo "$key") -CA <(echo "$ca_crt") -CAkey <(echo "$ca_key") \
   -days 800 -subj "/CN=$name.local" -addext "basicConstraints=critical,CA:FALSE" \
   -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=serverAuth" \
-  -addext "subjectAltName=DNS:$name.local")"
+  -addext "subjectAltName=DNS:$name.local")" ||
+  fail "could not issue a certificate from clover/stream-ca"
 
 # Built here, so unsigned; the board accepts it because clover is a trusted Nix user.
 nix copy --no-check-sigs --to "ssh-ng://$target" "$toplevel"
