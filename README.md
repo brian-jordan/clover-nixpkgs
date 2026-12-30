@@ -8,19 +8,25 @@ NixOS for a Jetson Orin Nano devkit, built on
 | Path | Contents |
 | --- | --- |
 | `flake.nix` | Inputs, `missionSystems` list, build outputs |
-| `modules/common.nix` | All mission systems: Nix, SSH, users, bootloader, filesystems, home Wi-Fi |
-| `modules/jetson.nix` | All Jetson systems and installers |
-| `modules/imager.nix` | USB installer carrying a mission system and the password hash |
 | `modules/camerad.nix` | `services.camerad`: publishes CSI camera frames on Zenoh |
-| `pkgs/` | Packages added to `pkgs` (`camerad`) |
+| `modules/streamd.nix` | `services.streamd`: streams camerad's frames as H.264 via MediaMTX |
+| `modules/zenoh.nix` | The shared `zenoh` user, so Zenoh services can share memory |
+| `pkgs/` | Packages added to `pkgs` (`camerad`, `streamd`) |
+| `nixos/base.nix` | All mission systems: Nix, SSH, users, bootloader, filesystems, home Wi-Fi |
+| `nixos/jetson.nix` | All Jetson systems and installers |
+| `nixos/imager.nix` | USB installer carrying a mission system and the password hash |
 | `nixos/hardware/` | One file per board |
-| `nixos/mission-systems/` | One file per final system |
+| `nixos/mission-systems/` | One directory per final system |
 | `tools/linux-builder/` | VM on the Mac that runs Linux builds |
 | `tools/deploy/` | Updates a running board over Wi-Fi or Ethernet |
+| `tools/ca/` | Creates the camera stream's CA |
 | `tools/flash-usb/` | USB drives for flashing firmware from an x86_64 machine |
 
-New mission system: add `nixos/mission-systems/<name>.nix` (import a board, set
-`networking.hostName` and `system.stateVersion`), add `<name>` to `missionSystems`, `git add` it.
+Mission systems: [watchdog](nixos/mission-systems/watchdog/README.md).
+
+New mission system: add `nixos/mission-systems/<name>/base.nix` (import a board, set
+`networking.hostName` and `system.stateVersion`) and a `README.md`, add `<name>` to
+`missionSystems`, `git add` it.
 
 ## Linux builder
 
@@ -42,15 +48,16 @@ VM creates its disk and boots. Wait a minute and run it again.
 ## Build
 
 ```shell
-nix build --print-out-paths .#watchdog-toplevel
-nix build --print-out-paths .#watchdog-flash   # runs on x86_64 Linux
+nix build --print-out-paths .#<name>-toplevel
+nix build --print-out-paths .#<name>-flash   # runs on x86_64 Linux
 CLOVER_HASH="$(op read 'op://clover/sudo-auth/hash')" \
 CLOVER_WIFI_SSID="$(op read 'op://clover/home-wifi/ssid')" \
 CLOVER_WIFI_PASSWORD="$(op read 'op://clover/home-wifi/password')" \
-  nix build --print-out-paths --impure .#watchdog-iso
+CLOVER_VIEWER_HASH="$(op read 'op://clover/stream-viewer/hash')" \
+  nix build --print-out-paths --impure .#<name>-iso
 ```
 
-The ISO contains the password hash and the home Wi-Fi password. Keep the ISO and USB drive
+The ISO contains the password hashes and the home Wi-Fi password. Keep the ISO and USB drive
 private.
 
 ## Install
@@ -59,7 +66,7 @@ private.
 
    ```shell
    diskutil unmountDisk /dev/diskN
-   sudo dd if=result/iso/watchdog-installer.iso of=/dev/rdiskN bs=4m status=progress
+   sudo dd if=result/iso/<name>-installer.iso of=/dev/rdiskN bs=4m status=progress
    ```
 
 2. If needed, flash firmware (see [Firmware](#firmware)), then remove the FC REC jumper.
@@ -107,7 +114,7 @@ built-in one doesn't work in Ubuntu.
 
    ```shell
    diskutil eraseDisk ExFAT FLASH /dev/diskN
-   ./tools/flash-usb/prepare.sh /Volumes/FLASH watchdog
+   ./tools/flash-usb/prepare.sh /Volumes/FLASH <name>
    diskutil eject /Volumes/FLASH
    ```
 
@@ -129,16 +136,16 @@ built-in one doesn't work in Ubuntu.
 
 Boards join the home Wi-Fi (`op://clover/home-wifi`, written by the installer) as a LAN only,
 with no internet except Cloudflare's time servers. `deploy.sh` adds the SSH entry it uses:
-`watchdog` (Wi-Fi, `watchdog.local`) or `watchdog-local` (Ethernet cable, `192.168.6.2`).
+`<name>` (Wi-Fi, `<name>.local`) or `<name>-local` (Ethernet cable, `192.168.6.2`).
 
 ```shell
-./tools/deploy/deploy.sh watchdog      # build, copy to the board, set for next boot (Wi-Fi)
-./tools/deploy/deploy.sh -l watchdog   # the same over the cable
-ssh watchdog sudo reboot               # start it (or: ssh watchdog-local ...)
+./tools/deploy/deploy.sh <name>      # build, copy to the board, set for next boot (Wi-Fi)
+./tools/deploy/deploy.sh -l <name>   # the same over the cable
+ssh <name> sudo reboot               # start it (or: ssh <name>-local ...)
 ```
 
 `-l` sets the Mac's cabled Ethernet port to `192.168.6.4` if needed. After reinstalling a board,
-run `ssh-keygen -R watchdog`. To undo an update, choose the previous generation in the boot menu.
+run `ssh-keygen -R <name>`. To undo an update, choose the previous generation in the boot menu.
 
 ## Maintenance
 
@@ -147,6 +154,31 @@ nix flake check --no-build
 nix fmt
 nix flake check --no-build --override-input jetpack-nixos ../jetpack-nixos
 ```
+
+## Camera stream
+
+Systems with `services.streamd` serve `https://<name>.local:8889/camera` on the home Wi-Fi.
+Log in as `clover` (`clover/stream-viewer`, written by the installer). `deploy.sh` installs an
+800-day certificate from `clover/stream-ca`: deploy once after installing, and at least every
+800 days.
+
+Setup, once:
+
+1. Create `clover/stream-viewer` with a `password`, then save its `hash`:
+
+   ```shell
+   hash="argon2:$(printf '%s' "$(op read op://clover/stream-viewer/password)" |
+     nix run nixpkgs#libargon2 -- "$(openssl rand -hex 8)" -id -e)"
+   op item edit stream-viewer --vault clover "hash[password]=$hash"
+   ```
+
+2. Run `./tools/ca/create.sh`. Trust the `stream-ca.crt` it writes on each viewer, then delete it:
+   - Mac: `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain stream-ca.crt`
+   - iPhone/iPad: AirDrop it, install it (Settings > General > VPN & Device Management), and
+     enable it (Settings > General > About > Certificate Trust Settings).
+
+Get `stream-ca.crt` again: `op read op://clover/stream-ca/cert | base64 --decode > stream-ca.crt`.
+New password: change it, rerun step 1, then reinstall.
 
 ## Password
 

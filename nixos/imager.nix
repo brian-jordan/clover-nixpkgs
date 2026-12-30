@@ -3,6 +3,7 @@
   passwordHash,
   wifiSsid,
   wifiPassword,
+  viewerHash,
 }:
 {
   lib,
@@ -54,6 +55,19 @@ let
         printf "HOME_WIFI_SSID='%s'\nHOME_WIFI_PASSWORD='%s'\n" "$ssid" "$password" > "$out"
       '';
 
+  mediamtxEnvFile =
+    pkgs.runCommand "clover-mediamtx-env"
+      {
+        hash = viewerHash;
+      }
+      ''
+        if [[ "$hash" != argon2:* || "$hash" == *[\'$'\n']* ]]; then
+          echo "error: set CLOVER_VIEWER_HASH to one argon2 hash. See README.md." >&2
+          exit 1
+        fi
+        printf "MTX_AUTHINTERNALUSERS_1_PASS='%s'\n" "$hash" > "$out"
+      '';
+
   install = pkgs.writeShellApplication {
     name = "install-mission-system";
     runtimeInputs = [ pkgs.util-linux ];
@@ -72,6 +86,7 @@ let
       install -d -m 700 -o root -g root /mnt/etc/secrets
       install -m 600 -o root -g root ${passwordHashFile} /mnt/etc/secrets/clover-password.hash
       install -m 600 -o root -g root ${wifiEnvFile} /mnt/etc/secrets/wifi.env
+      install -m 600 -o root -g root ${mediamtxEnvFile} /mnt/etc/secrets/mediamtx.env
 
       # Root gets no password. The clover user has sudo.
       nixos-install --no-root-passwd --system ${toplevel}

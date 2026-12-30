@@ -1,4 +1,5 @@
 result
+stream-ca.crt
 result-*
 .direnv/
 .DS_Store

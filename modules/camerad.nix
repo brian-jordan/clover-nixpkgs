@@ -1,5 +1,4 @@
-# camerad: captures frames from a CSI camera with nvarguscamerasrc and
-# publishes them on Zenoh. See https://github.com/brian-jordan/camerad.
+# camerad. https://github.com/brian-jordan/camerad
 {
   config,
   lib,
@@ -13,21 +12,23 @@ let
   cfg = config.services.camerad;
 in
 {
+  imports = [ ./zenoh.nix ];
+
   options.services.camerad = {
-    enable = lib.mkEnableOption "camerad, which publishes CSI camera frames on Zenoh";
+    enable = lib.mkEnableOption "camerad, a CSI camera publisher for Zenoh";
 
     package = lib.mkPackageOption pkgs "camerad" { };
 
     sensorId = mkOption {
       type = types.ints.unsigned;
       default = 0;
-      description = "Camera connector, as nvarguscamerasrc numbers them.";
+      description = "nvarguscamerasrc sensor-id.";
     };
 
     width = mkOption {
       type = types.ints.positive;
       default = 1280;
-      description = "Frame width in pixels. Use a sensor mode nvarguscamerasrc prints when it starts.";
+      description = "Frame width in pixels; must match a sensor mode nvarguscamerasrc lists.";
     };
 
     height = mkOption {
@@ -46,7 +47,7 @@ in
       type = types.nullOr types.str;
       default = null;
       example = "robot1";
-      description = "Zenoh namespace put in front of every key, such as robot1/camera/frame/full.";
+      description = "Zenoh key prefix, e.g. robot1/camera/frame/full.";
     };
 
     logLevel = mkOption {
@@ -60,13 +61,7 @@ in
   config = lib.mkIf cfg.enable {
     services.nvargus-daemon.enable = true;
 
-    users.users.camerad = {
-      isSystemUser = true;
-      group = "camerad";
-      # /dev/nvmap and /dev/nvhost-* belong to the video group.
-      extraGroups = [ "video" ];
-    };
-    users.groups.camerad = { };
+    zenoh.createUser = true;
 
     systemd.services.camerad = {
       description = "Publish CSI camera frames on Zenoh";
@@ -83,7 +78,7 @@ in
         CAMERAD_HEIGHT = toString cfg.height;
         CAMERAD_FRAME_RATE = toString cfg.frameRate;
         RUST_LOG = cfg.logLevel;
-        # nvarguscamerasrc and nvvidconv, and the stock plugins (appsink).
+        # nvarguscamerasrc, nvvidconv, appsink.
         GST_PLUGIN_SYSTEM_PATH_1_0 = lib.makeSearchPath "lib/gstreamer-1.0" [
           pkgs.nvidia-jetpack.l4t-gstreamer
           pkgs.gst_all_1.gstreamer.out
@@ -95,15 +90,17 @@ in
 
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
-        User = "camerad";
-        Group = "camerad";
+        # Shares memory with the other Zenoh services.
+        User = "zenoh";
+        Group = "zenoh";
+        # /dev/nvmap, /dev/nvhost-*
+        SupplementaryGroups = [ "video" ];
         CacheDirectory = "camerad";
         Restart = "always";
         RestartSec = 2;
-        # Zenoh mlocks its frame pool: 8 full-size IMX219 frames are 92.5 MiB.
+        # Zenoh pool: 8 IMX219 frames = 92.5 MiB.
         LimitMEMLOCK = "100M";
-        # nvargus-daemon's socket is /tmp/argus_socket, so no PrivateTmp.
-        # Zenoh shared memory lives in /dev/shm, so no PrivateDevices.
+        # No PrivateTmp/PrivateDevices: /tmp/argus_socket, Zenoh SHM.
         NoNewPrivileges = true;
         ProtectSystem = "strict";
         ProtectHome = true;
