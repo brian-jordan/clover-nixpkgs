@@ -1,5 +1,8 @@
 {
-  imports = [ ../../hardware/orin-nano-devkit.nix ];
+  imports = [
+    ../../hardware/orin-nano-devkit.nix
+    ./tunnel.nix
+  ];
 
   networking.hostName = "watchdog";
 

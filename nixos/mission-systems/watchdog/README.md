@@ -10,3 +10,10 @@ nix build --print-out-paths .#watchdog-toplevel
 ./tools/deploy/deploy.sh watchdog   # -l: over the cable
 ssh watchdog sudo reboot
 ```
+
+## Remote access
+
+`tunnel.nix` runs a Cloudflare Tunnel, so devices signed in to the Cloudflare One Client (team
+`clover-access`) can reach the board away from home. The board can reach only Cloudflare's tunnel
+servers, `1.1.1.1` and the time servers. `deploy.sh` installs the tunnel's credentials from
+`clover/watchdog-tunnel` (`credentials`: the JSON file in base64).

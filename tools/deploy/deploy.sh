@@ -75,6 +75,16 @@ crt="$(openssl req -x509 -key <(echo "$key") -CA <(echo "$ca_crt") -CAkey <(echo
   -addext "subjectAltName=DNS:$name.local")" ||
   fail "could not issue a certificate from clover/stream-ca"
 
+# Cloudflare Tunnel credentials, for systems that have a tunnel (watchdog/tunnel.nix).
+tunnels="$(nix eval --raw "$repo#nixosConfigurations.$name.config.services.cloudflared.tunnels" \
+  --apply 'tunnels: toString (builtins.attrNames tunnels)')"
+tunnel_credentials=
+if [ -n "$tunnels" ]; then
+  tunnel_credentials="$(op read "op://clover/$name-tunnel/credentials" | base64 --decode)"
+  [[ "$tunnel_credentials" == *"$tunnels"* ]] ||
+    fail "clover/$name-tunnel is not for the tunnel in the config ($tunnels)"
+fi
+
 # Built here, so unsigned; the board accepts it because clover is a trusted Nix user.
 nix copy --no-check-sigs --to "ssh-ng://$target" "$toplevel"
 # On stdin, never on screen: the sudo password, then the script.
@@ -90,6 +100,11 @@ END
 cat > /etc/secrets/mediamtx.crt <<'END'
 $crt
 END
+if [ -n "$tunnels" ]; then
+cat > /etc/secrets/cloudflared.json <<'END'
+$tunnel_credentials
+END
+fi
 )
 nix-env -p /nix/var/nix/profiles/system --set $toplevel
 $toplevel/bin/switch-to-configuration boot
