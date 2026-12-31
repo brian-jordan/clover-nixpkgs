@@ -14,11 +14,12 @@ NixOS for a Jetson Orin Nano devkit, built on
 | `pkgs/` | Packages added to `pkgs` (`camerad`, `streamd`) |
 | `nixos/base.nix` | All mission systems: Nix, SSH, users, bootloader, filesystems, home Wi-Fi |
 | `nixos/jetson.nix` | All Jetson systems and installers |
+| `nixos/cloudflare.nix` | Cloudflare Tunnel for [remote access](#remote-access) |
 | `nixos/imager.nix` | USB installer carrying a mission system and the password hash |
 | `nixos/hardware/` | One file per board |
 | `nixos/mission-systems/` | One directory per final system |
 | `tools/linux-builder/` | VM on the Mac that runs Linux builds |
-| `tools/deploy/` | Updates a running board over Wi-Fi or Ethernet |
+| `tools/deploy/` | Updates a running board or its secrets over Wi-Fi or Ethernet |
 | `tools/ca/` | Creates the camera stream's CA |
 | `tools/flash-usb/` | USB drives for flashing firmware from an x86_64 machine |
 
@@ -51,14 +52,10 @@ VM creates its disk and boots. Wait a minute and run it again.
 nix build --print-out-paths .#<name>-toplevel
 nix build --print-out-paths .#<name>-flash   # runs on x86_64 Linux
 CLOVER_HASH="$(op read 'op://clover/sudo-auth/hash')" \
-CLOVER_WIFI_SSID="$(op read 'op://clover/home-wifi/ssid')" \
-CLOVER_WIFI_PASSWORD="$(op read 'op://clover/home-wifi/password')" \
-CLOVER_VIEWER_HASH="$(op read 'op://clover/stream-viewer/hash')" \
   nix build --print-out-paths --impure .#<name>-iso
 ```
 
-The ISO contains the password hashes and the home Wi-Fi password. Keep the ISO and USB drive
-private.
+The ISO contains the password hash. Keep the ISO and USB drive private.
 
 ## Install
 
@@ -86,6 +83,12 @@ private.
    ```
 
 5. `sudo install-mission-system && sudo reboot`, and remove the USB drive.
+6. Over the cable, write the secrets and restart:
+
+   ```shell
+   ./tools/deploy/secrets.sh -l <name>
+   ssh <name>-local sudo reboot
+   ```
 
 ### Console
 
@@ -134,18 +137,25 @@ built-in one doesn't work in Ubuntu.
 
 ## Access and updates
 
-Boards join the home Wi-Fi (`op://clover/home-wifi`, written by the installer) as a LAN only,
-with no internet except Cloudflare's time servers. `deploy.sh` adds the SSH entry it uses:
+Boards join the home Wi-Fi (`op://clover/home-wifi`, written by `secrets.sh`) as a LAN only,
+with no internet except Cloudflare (time, and the [tunnel](#remote-access)). The deploy scripts add
+the SSH entry they use:
 `<name>` (Wi-Fi, `<name>.local`) or `<name>-local` (Ethernet cable, `192.168.6.2`).
 
 ```shell
 ./tools/deploy/deploy.sh <name>      # build, copy to the board, set for next boot (Wi-Fi)
 ./tools/deploy/deploy.sh -l <name>   # the same over the cable
 ssh <name> sudo reboot               # start it (or: ssh <name>-local ...)
+./tools/deploy/secrets.sh <name> [wifi|viewer|cert|tunnel ...]   # from 1Password; default: all
 ```
 
 `-l` sets the Mac's cabled Ethernet port to `192.168.6.4` if needed. After reinstalling a board,
 run `ssh-keygen -R <name>`. To undo an update, choose the previous generation in the boot menu.
+
+## Remote access
+
+Systems with `nixos/cloudflare.nix` are at `10.77.0.1` for Cloudflare One devices (team
+`clover-access`). Routes and access: Cloudflare dashboard. Token: `clover/clover-tunnel`.
 
 ## Maintenance
 
@@ -158,9 +168,8 @@ nix flake check --no-build --override-input jetpack-nixos ../jetpack-nixos
 ## Camera stream
 
 Systems with `services.streamd` serve `https://<name>.local:8889/camera` on the home Wi-Fi.
-Log in as `clover` (`clover/stream-viewer`, written by the installer). `deploy.sh` installs an
-800-day certificate from `clover/stream-ca`: deploy once after installing, and at least every
-800 days.
+Log in as `clover` (`clover/stream-viewer`). The certificate lasts 800 days; `deploy.sh` warns
+60 days before.
 
 Setup, once:
 
@@ -177,11 +186,12 @@ Setup, once:
    - iPhone/iPad: AirDrop it, install it (Settings > General > VPN & Device Management), and
      enable it (Settings > General > About > Certificate Trust Settings).
 
+New CA: archive `clover/stream-ca`, rerun step 2, then `secrets.sh <name> cert`.
 Get `stream-ca.crt` again: `op read op://clover/stream-ca/cert | base64 --decode > stream-ca.crt`.
-New password: change it, rerun step 1, then reinstall.
+New password: change it, rerun step 1, then `secrets.sh <name> viewer`.
 
 ## Password
 
 `passwd` on the device persists across rebuilds; also update `password` in `clover/sudo-auth`,
-which `deploy.sh` uses. For new ISOs, update `password` and `hash`
+which the deploy scripts use. For new ISOs, update `password` and `hash`
 (`nix run nixpkgs#mkpasswd -- -m yescrypt`) in the 1Password item `clover/sudo-auth`.

@@ -1,7 +1,8 @@
+{ config, ... }:
 {
   imports = [
     ../../hardware/orin-nano-devkit.nix
-    ./tunnel.nix
+    ../../cloudflare.nix
   ];
 
   networking.hostName = "watchdog";
@@ -15,7 +16,10 @@
     namespace = "watchdog";
   };
 
-  services.streamd.enable = true;
+  services.streamd = {
+    enable = true;
+    additionalAddresses = [ config.cloudflare.tunnelAddress ];
+  };
 
   system.stateVersion = "26.11";
 }
