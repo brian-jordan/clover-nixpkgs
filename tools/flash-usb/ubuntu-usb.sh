@@ -14,17 +14,18 @@ diskutil info "$disk" | grep -Eq 'Device Location: +External' ||
 
 sums="$(curl -fsSL "$url/SHA256SUMS")"
 iso="$(grep -o 'ubuntu-[0-9.]*-desktop-amd64\.iso' <<<"$sums" | sort -V | tail -1)"
+file="$cache/$iso"
 mkdir -p "$cache"
-if [ ! -f "$cache/$iso" ]; then
-  curl -fL -o "$cache/$iso.part" "$url/$iso"
-  mv "$cache/$iso.part" "$cache/$iso"
+if [ ! -f "$file" ]; then
+  curl -fL -o "$file.part" "$url/$iso"
+  mv "$file.part" "$file"
 fi
 (cd "$cache" && grep " \*$iso\$" <<<"$sums" | shasum -a 256 -c) ||
-  { rm -f "$cache/$iso"; echo "error: download is damaged and was deleted; run again" >&2; exit 1; }
+  { rm -f "$file"; echo "error: download is damaged and was deleted; run again" >&2; exit 1; }
 
 diskutil info "$disk" | grep -E 'Media Name|Disk Size'
 read -rp "Erase $disk and write $iso? [y/N] " answer
 [ "$answer" = y ] || exit 1
 diskutil unmountDisk "$disk"
-sudo dd if="$cache/$iso" of="${disk/disk/rdisk}" bs=4m status=progress
+sudo dd if="$file" of="${disk/disk/rdisk}" bs=4m status=progress
 diskutil eject "$disk"

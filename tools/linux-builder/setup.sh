@@ -8,9 +8,12 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 nix=/nix/var/nix/profiles/default/bin/nix
 state=/var/lib/linux-builder
 key=$state/keys/builder_ed25519
-label=org.nixos.linux-builder
+host=linux-builder
+label=org.nixos.$host
+log=/var/log/$host.log
+daemon=system/systems.determinate.nix-daemon
 plist=/Library/LaunchDaemons/$label.plist
-ssh_conf=/etc/ssh/ssh_config.d/100-linux-builder.conf
+ssh_conf=/etc/ssh/ssh_config.d/100-$host.conf
 nix_conf=/etc/nix/nix.custom.conf
 det_conf=/etc/determinate/config.json
 # Public host key of the nixpkgs builder VM, base64 encoded (from the nixpkgs manual).
@@ -25,7 +28,7 @@ set_determinate_builder() { # enabled | disabled
 }
 
 remove_nix_block() {
-  [ ! -f "$nix_conf" ] || sed -i '' '/^# BEGIN linux-builder$/,/^# END linux-builder$/d' "$nix_conf"
+  [ ! -f "$nix_conf" ] || sed -i '' "/^# BEGIN $host\$/,/^# END $host\$/d" "$nix_conf"
 }
 
 case "${1:-}" in
@@ -38,9 +41,9 @@ install)
   HOME=/var/root "$nix" build --out-link "$state/runner" "$runner"
 
   cat > "$ssh_conf" <<EOF
-Host linux-builder
+Host $host
   Hostname localhost
-  HostKeyAlias linux-builder
+  HostKeyAlias $host
   Port 31022
   User builder
   IdentityFile $key
@@ -66,8 +69,8 @@ EOF
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/var/log/linux-builder.log</string>
-  <key>StandardErrorPath</key><string>/var/log/linux-builder.log</string>
+  <key>StandardOutPath</key><string>$log</string>
+  <key>StandardErrorPath</key><string>$log</string>
 </dict>
 </plist>
 EOF
@@ -76,13 +79,13 @@ EOF
 
   remove_nix_block
   cat >> "$nix_conf" <<EOF
-# BEGIN linux-builder
-builders = ssh-ng://builder@linux-builder aarch64-linux,x86_64-linux $key 3 1 benchmark,big-parallel,nixos-test - $host_key
+# BEGIN $host
+builders = ssh-ng://builder@$host aarch64-linux,x86_64-linux $key 3 1 benchmark,big-parallel,nixos-test - $host_key
 builders-use-substitutes = true
-# END linux-builder
+# END $host
 EOF
   set_determinate_builder disabled
-  launchctl kickstart -k system/systems.determinate.nix-daemon
+  launchctl kickstart -k "$daemon"
   echo "Installed. The VM starts on the first Linux build and stops after 10 idle minutes."
   ;;
 uninstall)
@@ -90,7 +93,7 @@ uninstall)
   rm -f "$plist" "$ssh_conf"
   remove_nix_block
   set_determinate_builder enabled
-  launchctl kickstart -k system/systems.determinate.nix-daemon
+  launchctl kickstart -k "$daemon"
   echo "Removed. The VM's disk and key are still in $state; delete it to free the space."
   ;;
 *)

@@ -11,15 +11,16 @@ let
 
   cfg = config.services.streamd;
 
-  rtspPort = 8554;
+  mediamtx = "mediamtx.service";
+  cacheDir = "streamd";
+
+  localhost = "127.0.0.1";
+  rtspAddress = "${localhost}:8554";
+  streamPath = "camera";
   webrtcPort = 8889;
   webrtcUdpPort = 8189;
 
-  # Viewers use the home Wi-Fi.
-  inherit (config.networking.networkmanager.ensureProfiles.profiles) home-wifi;
-  wifi = home-wifi.connection.interface-name;
-
-  creds = "/run/credentials/mediamtx.service";
+  creds = "/run/credentials/${mediamtx}";
 in
 {
   imports = [ ./zenoh.nix ];
@@ -30,7 +31,7 @@ in
     package = lib.mkPackageOption pkgs "streamd" { };
 
     namespace = mkOption {
-      type = types.nullOr types.str;
+      type = types.str;
       default = config.services.camerad.namespace;
       defaultText = lib.literalExpression "config.services.camerad.namespace";
       example = "robot1";
@@ -47,6 +48,18 @@ in
       type = types.ints.positive;
       default = 4000;
       description = "H.264 bitrate in kbit/s.";
+    };
+
+    connectionInterface = mkOption {
+      type = types.str;
+      example = "wlan0";
+      description = "Network interface viewers connect on. Its firewall is opened to WebRTC.";
+    };
+
+    secretsDir = mkOption {
+      type = types.str;
+      example = "/etc/secrets";
+      description = "Directory holding mediamtx.env, mediamtx.key and mediamtx.crt.";
     };
 
     additionalAddresses = mkOption {
@@ -70,15 +83,15 @@ in
     systemd.services.streamd = {
       description = "Stream camera frames to MediaMTX";
       wantedBy = [ "multi-user.target" ];
-      wants = [ "mediamtx.service" ];
+      wants = [ mediamtx ];
       after = [
         "network.target"
-        "mediamtx.service"
+        mediamtx
       ];
 
       environment = {
         STREAMD_KEY = cfg.key;
-        STREAMD_RTSP_URL = "rtsp://127.0.0.1:${toString rtspPort}/camera";
+        STREAMD_RTSP_URL = "rtsp://${rtspAddress}/${streamPath}";
         STREAMD_BITRATE = toString cfg.bitrate;
         RUST_LOG = cfg.logLevel;
         # appsrc, rtph264pay, h264parse, x264enc, rtspclientsink
@@ -93,20 +106,19 @@ in
             gst-rtsp-server
           ]
         );
-        GST_REGISTRY = "%C/streamd/gst-registry.bin";
-      }
-      // lib.optionalAttrs (cfg.namespace != null) { STREAMD_NAMESPACE = cfg.namespace; };
+        GST_REGISTRY = "%C/${cacheDir}/gst-registry.bin";
+        STREAMD_NAMESPACE = cfg.namespace;
+      };
 
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
         # Shares memory with the other Zenoh services.
-        User = "zenoh";
-        Group = "zenoh";
-        CacheDirectory = "streamd";
+        User = config.zenoh.user;
+        Group = config.zenoh.user;
+        CacheDirectory = cacheDir;
         Restart = "always";
         RestartSec = 2;
-        # Zenoh mlocks camerad's pool when mapping it. Same as camerad's.
-        LimitMEMLOCK = "100M";
+        LimitMEMLOCK = config.zenoh.memlockLimit;
         # No PrivateTmp/PrivateDevices: Zenoh SHM.
         NoNewPrivileges = true;
         ProtectSystem = "strict";
@@ -125,12 +137,12 @@ in
             user = "any";
             pass = "";
             ips = [
-              "127.0.0.1"
+              localhost
               "::1"
             ];
             permissions = [ { action = "publish"; } ];
           }
-          # Real hash from /etc/secrets/mediamtx.env (secrets.sh); this one matches nothing.
+          # Real hash from mediamtx.env (secrets.sh); this one matches nothing.
           {
             user = "clover";
             pass = "sha256:R7gpeTRfcTGLyGQot9OfNI+mVGSK+hqHMHzEuT/1V30=";
@@ -140,7 +152,7 @@ in
         ];
 
         rtsp = true;
-        rtspAddress = "127.0.0.1:${toString rtspPort}";
+        inherit rtspAddress;
         rtspTransports = [ "tcp" ];
 
         # No STUN: no internet.
@@ -152,7 +164,7 @@ in
         webrtcLocalUDPAddress = ":${toString webrtcUdpPort}";
         webrtcLocalTCPAddress = "";
         webrtcIPsFromInterfaces = true;
-        webrtcIPsFromInterfacesList = [ wifi ];
+        webrtcIPsFromInterfacesList = [ cfg.connectionInterface ];
         webrtcAdditionalHosts = cfg.additionalAddresses;
         webrtcICEServers2 = [ ];
 
@@ -161,20 +173,20 @@ in
         srt = false;
         moq = false;
 
-        paths.camera.source = "publisher";
+        paths.${streamPath}.source = "publisher";
       };
     };
 
     # From secrets.sh.
     systemd.services.mediamtx.serviceConfig = {
-      EnvironmentFile = "/etc/secrets/mediamtx.env";
+      EnvironmentFile = "${cfg.secretsDir}/mediamtx.env";
       LoadCredential = [
-        "tls.key:/etc/secrets/mediamtx.key"
-        "tls.crt:/etc/secrets/mediamtx.crt"
+        "tls.key:${cfg.secretsDir}/mediamtx.key"
+        "tls.crt:${cfg.secretsDir}/mediamtx.crt"
       ];
     };
 
-    networking.firewall.interfaces.${wifi} = {
+    networking.firewall.interfaces.${cfg.connectionInterface} = {
       allowedTCPPorts = [ webrtcPort ];
       allowedUDPPorts = [ webrtcUdpPort ];
     };

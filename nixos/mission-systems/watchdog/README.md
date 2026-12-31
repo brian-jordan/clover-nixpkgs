@@ -9,6 +9,6 @@ Remote: `10.77.0.1`. See [Remote access](../../../README.md#remote-access).
 
 ```shell
 nix build --print-out-paths .#watchdog-toplevel
-./tools/deploy/deploy.sh watchdog   # -l: over the cable
+./tools/deploy/deploy.sh watchdog   # -r: remote only, -l: cable only
 ssh watchdog sudo reboot
 ```
