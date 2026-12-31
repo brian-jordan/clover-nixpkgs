@@ -10,6 +10,9 @@ let
   inherit (lib) mkOption types;
 
   cfg = config.services.camerad;
+
+  nvargus = "nvargus-daemon.service";
+  cacheDir = "camerad";
 in
 {
   imports = [ ./zenoh.nix ];
@@ -44,8 +47,9 @@ in
     };
 
     namespace = mkOption {
-      type = types.nullOr types.str;
-      default = null;
+      type = types.str;
+      default = config.networking.hostName;
+      defaultText = lib.literalExpression "config.networking.hostName";
       example = "robot1";
       description = "Zenoh key prefix, e.g. robot1/camera/frame/full.";
     };
@@ -66,9 +70,9 @@ in
     systemd.services.camerad = {
       description = "Publish CSI camera frames on Zenoh";
       wantedBy = [ "multi-user.target" ];
-      requires = [ "nvargus-daemon.service" ];
+      requires = [ nvargus ];
       after = [
-        "nvargus-daemon.service"
+        nvargus
         "network.target"
       ];
 
@@ -84,22 +88,21 @@ in
           pkgs.gst_all_1.gstreamer.out
           pkgs.gst_all_1.gst-plugins-base
         ];
-        GST_REGISTRY = "%C/camerad/gst-registry.bin";
-      }
-      // lib.optionalAttrs (cfg.namespace != null) { CAMERAD_NAMESPACE = cfg.namespace; };
+        GST_REGISTRY = "%C/${cacheDir}/gst-registry.bin";
+        CAMERAD_NAMESPACE = cfg.namespace;
+      };
 
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
         # Shares memory with the other Zenoh services.
-        User = "zenoh";
-        Group = "zenoh";
+        User = config.zenoh.user;
+        Group = config.zenoh.user;
         # /dev/nvmap, /dev/nvhost-*
         SupplementaryGroups = [ "video" ];
-        CacheDirectory = "camerad";
+        CacheDirectory = cacheDir;
         Restart = "always";
         RestartSec = 2;
-        # Zenoh pool: 8 IMX219 frames = 92.5 MiB.
-        LimitMEMLOCK = "100M";
+        LimitMEMLOCK = config.zenoh.memlockLimit;
         # No PrivateTmp/PrivateDevices: /tmp/argus_socket, Zenoh SHM.
         NoNewPrivileges = true;
         ProtectSystem = "strict";

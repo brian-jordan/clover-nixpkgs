@@ -39,38 +39,44 @@
       };
 
       # Systems this repo is developed on; the hosts themselves are aarch64-linux.
+      mac = "aarch64-darwin";
       devSystems = [
-        "aarch64-darwin"
+        mac
         "aarch64-linux"
         "x86_64-linux"
+      ];
+
+      # In both the mission systems and their installers.
+      jetsonModules = [
+        jetpack-nixos.nixosModules.default
+        ./nixos/hardware/jetson.nix
       ];
 
       mkMissionSystem =
         name:
         lib.nixosSystem {
-          modules = [
-            jetpack-nixos.nixosModules.default
-            { nixpkgs.overlays = [ overlay ]; }
+          modules = jetsonModules ++ [
+            {
+              nixpkgs.overlays = [ overlay ];
+              networking.hostName = name;
+            }
             ./nixos/base.nix
-            ./nixos/jetson.nix
             ./modules/camerad.nix
             ./modules/streamd.nix
             ./nixos/mission-systems/${name}/base.nix
           ];
         };
 
-      # Every final system. Each name is a directory in nixos/mission-systems.
-      missionSystems = lib.genAttrs [
-        "watchdog"
-      ] mkMissionSystem;
+      # Every final system: one per directory in nixos/mission-systems.
+      missionSystems = lib.mapAttrs (name: _: mkMissionSystem name) (
+        lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./nixos/mission-systems)
+      );
 
       # A USB installer that carries the finished mission system.
       mkIso =
         missionSystem:
         (lib.nixosSystem {
-          modules = [
-            jetpack-nixos.nixosModules.default
-            ./nixos/jetson.nix
+          modules = jetsonModules ++ [
             # Boot the same board, kernel and JetPack version as the mission system.
             {
               hardware.nvidia-jetpack = {
@@ -101,8 +107,8 @@
           "${name}-iso" = mkIso missionSystem;
         }) missionSystems
         # The VM that runs Linux builds on this Mac. Installed by tools/linux-builder/setup.sh.
-        // lib.optionalAttrs (system == "aarch64-darwin") {
-          linux-builder = nixpkgs.legacyPackages.aarch64-darwin.darwin.linux-builder-vz.override {
+        // lib.optionalAttrs (system == mac) {
+          linux-builder = nixpkgs.legacyPackages.${mac}.darwin.linux-builder-vz.override {
             modules = [ ./tools/linux-builder/builder.nix ];
           };
         }

@@ -11,6 +11,9 @@
 
 let
   name = missionSystem.config.networking.hostName;
+  installerName = "${name}-installer";
+  # Where the mission system reads it, under the install target /mnt.
+  passwordFile = "/mnt${missionSystem.config.users.users.clover.hashedPasswordFile}";
   inherit (missionSystem.config.system.build) toplevel;
 
   passwordHashFile =
@@ -45,8 +48,8 @@ let
         fi
       done
 
-      install -d -m 700 -o root -g root /mnt/etc/secrets
-      install -m 600 -o root -g root ${passwordHashFile} /mnt/etc/secrets/clover-password.hash
+      install -d -m 700 -o root -g root ${dirOf passwordFile}
+      install -m 600 -o root -g root ${passwordHashFile} ${passwordFile}
 
       # Root gets no password. The clover user has sudo.
       nixos-install --no-root-passwd --system ${toplevel}
@@ -59,8 +62,8 @@ in
     "${modulesPath}/installer/cd-dvd/installation-cd-minimal.nix"
   ];
 
-  networking.hostName = "${name}-installer";
-  image.baseName = lib.mkForce "${name}-installer";
+  networking.hostName = installerName;
+  image.baseName = lib.mkForce installerName;
 
   isoImage.storeContents = [ toplevel ];
   environment.systemPackages = [ install ];

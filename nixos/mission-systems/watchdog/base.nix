@@ -2,10 +2,7 @@
 {
   imports = [
     ../../hardware/orin-nano-devkit.nix
-    ../../cloudflare.nix
   ];
-
-  networking.hostName = "watchdog";
 
   # One IMX219 with a 160° lens
   services.camerad = {
@@ -13,11 +10,14 @@
     width = 1640;
     height = 1232;
     frameRate = 30;
-    namespace = "watchdog";
   };
 
   services.streamd = {
     enable = true;
+    inherit (config.clover) secretsDir;
+    # Viewers use the home Wi-Fi.
+    connectionInterface =
+      config.networking.networkmanager.ensureProfiles.profiles.home-wifi.connection.interface-name;
     additionalAddresses = [ config.cloudflare.tunnelAddress ];
   };
 

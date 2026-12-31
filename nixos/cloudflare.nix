@@ -1,4 +1,4 @@
-# Cloudflare Tunnel for remote access. Outbound only.
+# Cloudflare Tunnel for remote access. Outbound only. Part of base.nix.
 {
   config,
   lib,
@@ -7,11 +7,14 @@
 }:
 
 let
-  tokenFile = "/etc/secrets/cloudflared.token"; # secrets.sh
+  tokenFile = "${config.clover.secretsDir}/cloudflared.token"; # secrets.sh
 
-  router = "10.0.0.1"; # as in base.nix
+  inherit (config.clover) router;
 
   dns = "1.1.1.1";
+
+  # QUIC's preferred UDP buffer size.
+  quicBuffer = 7500000;
 in
 {
   options.cloudflare.tunnelAddress = lib.mkOption {
@@ -28,7 +31,7 @@ in
     }
   ];
 
-  # No default route, so only these. route1-2 are in base.nix.
+  # No default route, so only these. route1-2 are in network.nix.
   config.networking.networkmanager.ensureProfiles.profiles.home-wifi.ipv4 = {
     dns = "${dns};";
     route3 = "${dns}/32,${router}";
@@ -39,10 +42,9 @@ in
     route7 = "104.18.1.109/32,${router}";
   };
 
-  # QUIC's preferred UDP buffer size.
   config.boot.kernel.sysctl = {
-    "net.core.rmem_max" = 7500000;
-    "net.core.wmem_max" = 7500000;
+    "net.core.rmem_max" = quicBuffer;
+    "net.core.wmem_max" = quicBuffer;
   };
 
   config.systemd.services.cloudflared = {
