@@ -79,11 +79,11 @@ crt="$(openssl req -x509 -key <(echo "$key") -CA <(echo "$ca_crt") -CAkey <(echo
 tunnel_token=
 has_tunnel="$(nix eval "$repo#nixosConfigurations.$name.config.systemd.services" --apply 's: s ? cloudflared')"
 if $has_tunnel; then
-  tunnel_token="$(op read "op://clover/$name-tunnel/token")" || fail "no token in clover/$name-tunnel"
+  tunnel_token="$(op read "op://clover/clover-tunnel/password")" || fail "no token in clover/clover-tunnel"
   # base64 of JSON with an account (a), tunnel (t) and secret (s)
   json="$(base64 --decode <<<"$tunnel_token" 2>/dev/null || true)"
   [[ "$tunnel_token" != *$'\n'* && "$json" == '{'*'"a":'* && "$json" == *'"t":'* && "$json" == *'"s":'* ]] ||
-    fail "clover/$name-tunnel does not hold a tunnel token (it starts with eyJ)"
+    fail "clover/clover-tunnel does not hold a tunnel token (it starts with eyJ)"
 fi
 
 # Built here, so unsigned; the board accepts it because clover is a trusted Nix user.
