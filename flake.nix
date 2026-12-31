@@ -86,9 +86,6 @@
               inherit missionSystem;
               # Only set with --impure. See README.md.
               passwordHash = builtins.getEnv "CLOVER_HASH";
-              wifiSsid = builtins.getEnv "CLOVER_WIFI_SSID";
-              wifiPassword = builtins.getEnv "CLOVER_WIFI_PASSWORD";
-              viewerHash = builtins.getEnv "CLOVER_VIEWER_HASH";
             })
           ];
         }).config.system.build.isoImage;

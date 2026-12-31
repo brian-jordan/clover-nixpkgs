@@ -49,6 +49,13 @@ in
       description = "H.264 bitrate in kbit/s.";
     };
 
+    additionalAddresses = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "10.77.0.1" ];
+      description = "Extra addresses viewers can reach the video at.";
+    };
+
     logLevel = mkOption {
       type = types.str;
       default = "info";
@@ -123,7 +130,7 @@ in
             ];
             permissions = [ { action = "publish"; } ];
           }
-          # Real hash from /etc/secrets/mediamtx.env (installer); this one matches nothing.
+          # Real hash from /etc/secrets/mediamtx.env (secrets.sh); this one matches nothing.
           {
             user = "clover";
             pass = "sha256:R7gpeTRfcTGLyGQot9OfNI+mVGSK+hqHMHzEuT/1V30=";
@@ -146,6 +153,7 @@ in
         webrtcLocalTCPAddress = "";
         webrtcIPsFromInterfaces = true;
         webrtcIPsFromInterfacesList = [ wifi ];
+        webrtcAdditionalHosts = cfg.additionalAddresses;
         webrtcICEServers2 = [ ];
 
         rtmp = false;
@@ -157,7 +165,7 @@ in
       };
     };
 
-    # From the installer (env) and deploy.sh (TLS).
+    # From secrets.sh.
     systemd.services.mediamtx.serviceConfig = {
       EnvironmentFile = "/etc/secrets/mediamtx.env";
       LoadCredential = [
