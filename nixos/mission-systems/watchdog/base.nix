@@ -15,10 +15,11 @@
   services.streamd = {
     enable = true;
     inherit (config.clover) secretsDir;
-    # Viewers use the home Wi-Fi.
-    connectionInterface =
-      config.networking.networkmanager.ensureProfiles.profiles.home-wifi.connection.interface-name;
-    additionalAddresses = [ config.cloudflare.tunnelAddress ];
+    # Viewers use the home Wi-Fi or the Mesh.
+    connectionInterfaces = [
+      config.networking.networkmanager.ensureProfiles.profiles.home-wifi.connection.interface-name
+      config.cloudflare.warpInterface
+    ];
   };
 
   system.stateVersion = "26.11";

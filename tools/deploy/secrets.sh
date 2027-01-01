@@ -1,7 +1,7 @@
 #!/bin/bash
 # Writes secrets from 1Password to the board and restarts what uses them. Default: all the
 # system uses. A new board has no Wi-Fi yet: use -l.
-#   ./tools/deploy/secrets.sh [-r|-l] <mission-system> [wifi|viewer|cert|tunnel ...]
+#   ./tools/deploy/secrets.sh [-r|-l] <mission-system> [wifi|viewer|cert|cloudflare ...]
 set -euo pipefail
 # shellcheck source=helpers.sh
 source "$(dirname "$0")/helpers.sh"
@@ -9,7 +9,7 @@ source "$(dirname "$0")/helpers.sh"
 streamd="$(config services.streamd.enable)"
 secrets=("$@")
 if [ $# -eq 0 ]; then
-  secrets=(wifi tunnel)
+  secrets=(wifi cloudflare)
   if $streamd; then secrets+=(viewer cert); fi
 fi
 
@@ -30,7 +30,15 @@ for secret in "${secrets[@]}"; do
     restart+=(mediamtx)
     ;;
   cert)
-    san="DNS:$mdns,IP:$tunnel_address"
+    san="DNS:$mdns,DNS:$name.private"
+    # Mesh IP from the board's newest WARP registration.
+    ip="$(cf zero-trust devices registrations list -q --search "$name" |
+      jq -r --arg name "$name" '[.[] | select(.device.name == $name)] | max_by(.last_seen_at) | .virtual_ipv4 // empty' || true)"
+    if [ -n "$ip" ]; then
+      san+=",IP:$ip"
+    else
+      echo "warning: no Mesh IP for $name (is cf signed in? is WARP up?). Then: $0 $name cert" >&2
+    fi
     key="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256)"
     # Apple requires <= 825 days and serverAuth.
     crt="$(openssl req -x509 -key <(echo "$key") -days 800 -subj "/CN=$mdns" \
@@ -42,10 +50,17 @@ for secret in "${secrets[@]}"; do
     put mediamtx.crt "$crt"
     restart+=(mediamtx)
     ;;
-  tunnel)
-    token="$(op read "$vault/cloudflare/clover-tunnel")"
-    put cloudflared.token "$token"
-    restart+=(cloudflared)
+  cloudflare)
+    id="$(op read "$vault/cloudflare/warp-client-id")"
+    client_secret="$(op read "$vault/cloudflare/warp-client-secret")"
+    put warp-mdm.xml "<dict>
+  <key>organization</key><string>clover-access</string>
+  <key>auth_client_id</key><string>$id</string>
+  <key>auth_client_secret</key><string>$client_secret</string>
+  <key>auto_connect</key><integer>1</integer>
+  <key>onboarding</key><false/>
+</dict>"
+    restart+=(cloudflare-warp)
     ;;
   *) fail "unknown secret: $secret" ;;
   esac

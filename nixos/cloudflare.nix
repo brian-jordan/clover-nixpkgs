@@ -1,4 +1,7 @@
-# Cloudflare Tunnel for remote access. Outbound only. Part of base.nix.
+# Cloudflare WARP: all traffic goes through Cloudflare except the LAN (the split tunnel is in
+# clover-tf), and Cloudflare One devices reach the board at its Mesh IP. Enrolls with a service
+# token from the MDM file secrets.sh writes. While WARP is down, only WARP itself and time sync
+# leave the LAN. Part of base.nix.
 {
   config,
   lib,
@@ -7,89 +10,114 @@
 }:
 
 let
-  tokenFile = "${config.clover.secretsDir}/cloudflared.token"; # secrets.sh
+  mdmFile = "${config.clover.secretsDir}/warp-mdm.xml"; # secrets.sh
+  nft = lib.getExe pkgs.nftables;
+  table = "inet warp-killswitch";
+  warpUnit = "cloudflare-warp.service";
+  killswitchUnit = "warp-killswitch.service";
 
-  inherit (config.clover) router;
+  # Checked at build time: if it failed to load at boot, the board would be online unfiltered.
+  killswitch = pkgs.writeTextFile {
+    name = "warp-killswitch.nft";
+    checkPhase = ''
+      ${lib.getExe' pkgs.buildPackages.util-linux "unshare"} -rn \
+        ${lib.getExe pkgs.buildPackages.nftables} --check --file "$target"
+    '';
+    text = ''
+      table ${table}
+      delete table ${table}
+      table ${table} {
+        chain warp {
+        }
+        chain output {
+          type filter hook output priority filter; policy drop;
+          oifname { "lo", "${config.cloudflare.warpInterface}" } accept
+          ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept
+          ip daddr { ${lib.concatStringsSep ", " config.networking.timeServers} } udp dport 123 accept
+          jump warp
+        }
+      }
+    '';
+  };
 
-  dns = "1.1.1.1";
+  # WARP's own traffic (tunnel, enrollment, DNS), matched by its cgroup, which only exists once
+  # the service starts.
+  allowWarp = ''flush chain ${table} warp; add rule ${table} warp socket cgroupv2 level 2 "system.slice/${warpUnit}" accept'';
 
-  # QUIC's preferred UDP buffer size.
+  # QUIC's preferred UDP buffer size. MASQUE, WARP's tunnel protocol, runs on QUIC.
   quicBuffer = 7500000;
 in
 {
-  options.cloudflare.tunnelAddress = lib.mkOption {
+  options.cloudflare.warpInterface = lib.mkOption {
     type = lib.types.str;
-    default = "10.77.0.1";
+    default = "CloudflareWARP";
     readOnly = true;
-    description = "Fixed address for remote devices, routed to the tunnel.";
+    description = "WARP's network interface, which carries the board's Mesh IP.";
   };
 
-  config.networking.interfaces.lo.ipv4.addresses = [
-    {
-      address = config.cloudflare.tunnelAddress;
-      prefixLength = 32;
-    }
-  ];
+  config = {
+    nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "cloudflare-warp";
 
-  # No default route, so only these. route1-2 are in network.nix.
-  config.networking.networkmanager.ensureProfiles.profiles.home-wifi.ipv4 = {
-    dns = "${dns};";
-    route3 = "${dns}/32,${router}";
-    route4 = "198.41.192.0/24,${router}"; # tunnel servers, region1
-    route5 = "198.41.200.0/24,${router}"; # tunnel servers, region2
-    # api.cftunnel.com, for --post-quantum. From DNS: may change.
-    route6 = "104.18.0.109/32,${router}";
-    route7 = "104.18.1.109/32,${router}";
-  };
+    # For allowWarp's socket cgroupv2 match, which the Jetson kernel leaves out.
+    boot.kernelPatches = [
+      {
+        name = "nft-socket";
+        patch = null;
+        structuredExtraConfig.NFT_SOCKET = lib.kernel.module;
+      }
+    ];
 
-  config.boot.kernel.sysctl = {
-    "net.core.rmem_max" = quicBuffer;
-    "net.core.wmem_max" = quicBuffer;
-  };
+    # Replies from Cloudflare arrive on Wi-Fi, but WARP routes Cloudflare's addresses through its
+    # interface, so a strict reverse-path check would drop its own tunnel.
+    networking.firewall.checkReversePath = "loose";
 
-  config.systemd.services.cloudflared = {
-    description = "Cloudflare Tunnel";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "network.target" ];
+    services.cloudflare-warp = {
+      enable = true;
+      openFirewall = false; # outbound only
+    };
 
-    unitConfig.ConditionPathExists = tokenFile;
-    # Retry while offline.
-    startLimitIntervalSec = 0;
+    # WARP rewrites /etc/resolv.conf while connected, so NetworkManager must leave it alone. Until
+    # then, resolvconf writes this once at boot.
+    networking.networkmanager.dns = "none";
+    networking.nameservers = [ "1.1.1.1" ];
 
-    serviceConfig = {
-      # quic carries UDP. --post-quantum: no classical fallback.
-      ExecStart = "${lib.getExe pkgs.cloudflared} tunnel --no-autoupdate --edge-ip-version 4 --protocol quic --post-quantum run --token-file %d/token";
-      LoadCredential = "token:${tokenFile}";
-      Restart = "always";
-      RestartSec = 10;
+    boot.kernel.sysctl = {
+      "net.core.rmem_max" = quicBuffer;
+      "net.core.wmem_max" = quicBuffer;
+    };
 
-      DynamicUser = true;
-      CapabilityBoundingSet = "";
-      LockPersonality = true;
-      MemoryDenyWriteExecute = true;
-      NoNewPrivileges = true;
-      PrivateDevices = true;
-      ProtectClock = true;
-      ProtectControlGroups = true;
-      ProtectHome = true;
-      ProtectHostname = true;
-      ProtectKernelLogs = true;
-      ProtectKernelModules = true;
-      ProtectKernelTunables = true;
-      ProtectSystem = "strict";
-      RestrictAddressFamilies = [
-        "AF_INET"
-        "AF_INET6"
-        "AF_NETLINK"
-        "AF_UNIX"
+    # Loaded before any network comes up, like the NixOS firewall.
+    systemd.services.warp-killswitch = {
+      description = "Block traffic outside WARP and the LAN";
+      wantedBy = [ "sysinit.target" ];
+      wants = [ "network-pre.target" ];
+      before = [ "network-pre.target" ];
+      unitConfig.DefaultDependencies = false;
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${nft} -f ${killswitch}";
+      };
+    };
+
+    systemd.services.cloudflare-warp = {
+      requires = [ killswitchUnit ];
+      # Reloading the kill switch empties its warp chain, so restart with it.
+      partOf = [ killswitchUnit ];
+      after = [
+        killswitchUnit
+        "resolvconf.service"
       ];
-      RestrictNamespaces = true;
-      RestrictRealtime = true;
-      SystemCallArchitectures = "native";
-      SystemCallFilter = [
-        "@system-service"
-        "~@privileged"
-      ];
+      unitConfig.ConditionPathExists = mdmFile;
+      serviceConfig = {
+        ExecStartPre = [
+          # Copied: WARP won't read its MDM file through a symlink.
+          "+${pkgs.coreutils}/bin/cp --remove-destination ${mdmFile} ${config.services.cloudflare-warp.rootDir}/mdm.xml"
+          "+${nft} '${allowWarp}'"
+        ];
+        # Without nscd, WARP resolves names itself, so allowWarp covers its DNS too.
+        InaccessiblePaths = [ "/run/nscd" ];
+      };
     };
   };
 }

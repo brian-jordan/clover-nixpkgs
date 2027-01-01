@@ -13,11 +13,11 @@ fi
 b64() { base64 <<<"$1" | tr -d '\n'; } # one line, so 1Password keeps the PEM intact
 
 key="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256)"
-# Limits a leaked key to .local names and tunnel addresses.
+# Limits a leaked key to .local names and Mesh IPs.
 cert="$(openssl req -x509 -key <(echo "$key") -days 3650 -subj "/CN=clover stream CA" \
   -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
   -addext "keyUsage=critical,keyCertSign,cRLSign" \
-  -addext "nameConstraints=critical,permitted;DNS:local,permitted;IP:10.77.0.0/255.255.0.0")"
+  -addext "nameConstraints=critical,permitted;DNS:local,permitted;DNS:private,permitted;IP:100.96.0.0/255.240.0.0")"
 
 printf '{"title":"%s","category":"SECURE_NOTE","fields":[%s,%s]}' "$item" \
   "{\"label\":\"key\",\"type\":\"CONCEALED\",\"value\":\"$(b64 "$key")\"}" \
