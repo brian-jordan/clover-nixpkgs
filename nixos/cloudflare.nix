@@ -58,6 +58,15 @@ in
   config = {
     nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "cloudflare-warp";
 
+    # For allowWarp's socket cgroupv2 match, which the Jetson kernel leaves out.
+    boot.kernelPatches = [
+      {
+        name = "nft-socket";
+        patch = null;
+        structuredExtraConfig.NFT_SOCKET = lib.kernel.module;
+      }
+    ];
+
     # Replies from Cloudflare arrive on Wi-Fi, but WARP routes Cloudflare's addresses through its
     # interface, so a strict reverse-path check would drop its own tunnel.
     networking.firewall.checkReversePath = "loose";
