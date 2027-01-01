@@ -173,7 +173,7 @@ nix flake check --no-build --override-input jetpack-nixos ../jetpack-nixos
 ## Camera stream
 
 Systems with `services.streamd` serve `https://<name>.local:8889/camera` on the home Wi-Fi, and
-`https://<Mesh IP>:8889/camera` to Cloudflare One devices.
+`https://<name>.private:8889/camera` (or its Mesh IP) to Cloudflare One devices.
 Log in as `clover` (`clover/stream-viewer`). The certificate lasts 800 days; `deploy.sh` warns
 60 days before.
 

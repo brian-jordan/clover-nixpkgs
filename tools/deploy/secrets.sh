@@ -30,7 +30,7 @@ for secret in "${secrets[@]}"; do
     restart+=(mediamtx)
     ;;
   cert)
-    san="DNS:$mdns"
+    san="DNS:$mdns,DNS:$name.private"
     # Mesh IP from the board's newest WARP registration.
     ip="$(cf zero-trust devices registrations list -q --search "$name" |
       jq -r --arg name "$name" '[.[] | select(.device.name == $name)] | max_by(.last_seen_at) | .virtual_ipv4 // empty' || true)"
