@@ -148,9 +148,9 @@ in `clover/cloudflare`. Check with `ssh <name> warp-cli status`.
   lasts until the board enrolls again (reinstall): then run `secrets.sh <name> cert` and update
   `mission_system_ips` in clover-tf.
 
-The deploy scripts try each route in turn and add or update the SSH entry they use: `<name>` (Wi-Fi,
-`<name>.local`), then `<name>-remote` (Mesh IP, looked up with `cf`, which must be signed in), then
-`<name>-local` (Ethernet cable, `192.168.6.2`).
+The deploy scripts try each route in turn and add the SSH entry they use if missing: `<name>` (Wi-Fi,
+`<name>.local`), then `<name>-remote` (`<name>.private`), then `<name>-local` (Ethernet cable,
+`192.168.6.2`). `secrets.sh <name> cert` looks up the Mesh IP with `cf`, which must be signed in.
 
 ```shell
 ./tools/deploy/deploy.sh <name>      # build, copy to the board, set for next boot

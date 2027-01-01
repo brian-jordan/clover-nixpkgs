@@ -31,11 +31,13 @@ for secret in "${secrets[@]}"; do
     ;;
   cert)
     san="DNS:$mdns"
-    ip="$(mesh_ip || true)"
+    # Mesh IP from the board's newest WARP registration.
+    ip="$(cf zero-trust devices registrations list -q --search "$name" |
+      jq -r --arg name "$name" '[.[] | select(.device.name == $name)] | max_by(.last_seen_at) | .virtual_ipv4 // empty' || true)"
     if [ -n "$ip" ]; then
       san+=",IP:$ip"
     else
-      echo "warning: $name has no Mesh IP yet. Once WARP is up: $0 $name cert" >&2
+      echo "warning: no Mesh IP for $name (is cf signed in? is WARP up?). Then: $0 $name cert" >&2
     fi
     key="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256)"
     # Apple requires <= 825 days and serverAuth.
