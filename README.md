@@ -155,7 +155,7 @@ run `ssh-keygen -R <name>`. To undo an update, choose the previous generation in
 ## Remote access
 
 Every mission system is at `10.77.0.1` for Cloudflare One devices (team
-`clover-access`). Routes and access: Cloudflare dashboard. Token: `clover-tunnel` in `clover/Cloudflare`.
+`clover-access`). Routes and access: Cloudflare dashboard. Token: `clover-tunnel` in `clover/cloudflare`.
 
 ## Maintenance
 
