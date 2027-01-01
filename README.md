@@ -144,8 +144,9 @@ in `clover/cloudflare`. Check with `ssh <name> warp-cli status`.
 - **Kill switch:** while WARP is down, only WARP itself and time sync leave the LAN
   (`sudo nft list table inet warp-killswitch`).
 - **Remote access:** Cloudflare One devices reach each board at its Mesh IP (`100.96.0.0/12`),
-  shown under Networking > Mesh in the dashboard. It lasts until the board enrolls again
-  (reinstall): then run `secrets.sh <name> cert`.
+  shown under Networking > Mesh in the dashboard, or at `<name>.private` while WARP is on. It
+  lasts until the board enrolls again (reinstall): then run `secrets.sh <name> cert` and update
+  `mission_system_ips` in clover-tf.
 
 The deploy scripts try each route in turn and add or update the SSH entry they use: `<name>` (Wi-Fi,
 `<name>.local`), then `<name>-remote` (Mesh IP, looked up with `cf`, which must be signed in), then
