@@ -14,13 +14,13 @@ NixOS for a Jetson Orin Nano devkit, built on
 | `pkgs/` | Packages added to `pkgs` (`camerad`, `streamd`) |
 | `nixos/base.nix` | All mission systems: Nix, SSH, users, bootloader, filesystems |
 | `nixos/network.nix` | Part of `base.nix`: home Wi-Fi, Ethernet, time sync, mDNS |
-| `nixos/cloudflare.nix` | Part of `base.nix`: Cloudflare Tunnel for [remote access](#remote-access) |
+| `nixos/cloudflare.nix` | Part of `base.nix`: Cloudflare WARP for [internet and remote access](#access-and-updates), and its kill switch |
 | `nixos/imager.nix` | USB installer carrying a mission system and the password hash |
 | `nixos/hardware/jetson.nix` | All Jetson systems and installers |
 | `nixos/hardware/` | One file per board: SoM, carrier, firmware, interface names |
 | `nixos/mission-systems/` | One directory per final system |
 | `tools/linux-builder/` | VM on the Mac that runs Linux builds |
-| `tools/deploy/` | Updates a running board or its secrets over Wi-Fi or Ethernet |
+| `tools/deploy/` | Updates a running board or its secrets over Wi-Fi, the Mesh or Ethernet |
 | `tools/ca/` | Creates the camera stream's CA |
 | `tools/flash-usb/` | USB drives for flashing firmware from an x86_64 machine |
 
@@ -136,26 +136,30 @@ built-in one doesn't work in Ubuntu.
 
 ## Access and updates
 
-Boards join the home Wi-Fi (`op://clover/home-wifi`, written by `secrets.sh`) as a LAN only,
-with no internet except Cloudflare (time, and the [tunnel](#remote-access)). The deploy scripts try
-each route in turn and add the SSH entry they use: `<name>` (Wi-Fi, `<name>.local`), then
-`<name>-remote` ([tunnel](#remote-access), `10.77.0.1`), then `<name>-local` (Ethernet cable,
-`192.168.6.2`).
+Boards join the home Wi-Fi (`op://clover/home-wifi`, written by `secrets.sh`). All traffic but the
+LAN (Wi-Fi, Ethernet) goes through Cloudflare WARP (team `clover-access`); device profile and
+firewall are in clover-tf. Boards enroll with the service token `warp-client-id`/`warp-client-secret`
+in `clover/cloudflare`. Check with `ssh <name> warp-cli status`.
+
+- **Kill switch:** while WARP is down, only WARP itself and time sync leave the LAN
+  (`sudo nft list table inet warp-killswitch`).
+- **Remote access:** Cloudflare One devices reach each board at its Mesh IP (`100.96.0.0/12`),
+  shown under Networking > Mesh in the dashboard. It lasts until the board enrolls again
+  (reinstall): then run `secrets.sh <name> cert`.
+
+The deploy scripts try each route in turn and add or update the SSH entry they use: `<name>` (Wi-Fi,
+`<name>.local`), then `<name>-remote` (Mesh IP, looked up with `cf`, which must be signed in), then
+`<name>-local` (Ethernet cable, `192.168.6.2`).
 
 ```shell
 ./tools/deploy/deploy.sh <name>      # build, copy to the board, set for next boot
 ./tools/deploy/deploy.sh -r <name>   # the same, remote only (-l: cable only)
 ssh <name> sudo reboot               # start it (or: ssh <name>-remote / <name>-local ...)
-./tools/deploy/secrets.sh <name> [wifi|viewer|cert|tunnel ...]   # from 1Password; default: all
+./tools/deploy/secrets.sh <name> [wifi|viewer|cert|cloudflare ...]   # from 1Password; default: all
 ```
 
 The cable route sets the Mac's cabled Ethernet port to `192.168.6.4` if needed. After reinstalling a board,
 run `ssh-keygen -R <name>`. To undo an update, choose the previous generation in the boot menu.
-
-## Remote access
-
-Every mission system is at `10.77.0.1` for Cloudflare One devices (team
-`clover-access`). Routes and access: Cloudflare dashboard. Token: `clover-tunnel` in `clover/cloudflare`.
 
 ## Maintenance
 
@@ -167,7 +171,8 @@ nix flake check --no-build --override-input jetpack-nixos ../jetpack-nixos
 
 ## Camera stream
 
-Systems with `services.streamd` serve `https://<name>.local:8889/camera` on the home Wi-Fi.
+Systems with `services.streamd` serve `https://<name>.local:8889/camera` on the home Wi-Fi, and
+`https://<Mesh IP>:8889/camera` to Cloudflare One devices.
 Log in as `clover` (`clover/stream-viewer`). The certificate lasts 800 days; `deploy.sh` warns
 60 days before.
 

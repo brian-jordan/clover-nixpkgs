@@ -1,22 +1,11 @@
-# Home Wi-Fi with no default route, the Ethernet port for cabled deploys, time sync and mDNS.
-{ config, lib, ... }:
+# Home Wi-Fi, the Ethernet port for cabled deploys, time sync and mDNS. Internet traffic goes
+# through WARP (cloudflare.nix).
+{ config, ... }:
 
 let
-  inherit (config.clover) router secretsDir;
-  # Cloudflare's time servers, by address because there is no DNS.
-  timeServers = [
-    "162.159.200.1"
-    "162.159.200.123"
-  ];
+  inherit (config.clover) secretsDir;
 in
 {
-  options.clover.router = lib.mkOption {
-    type = lib.types.str;
-    default = "10.0.0.1";
-    readOnly = true;
-    description = "Home Wi-Fi router.";
-  };
-
   config = {
     networking.networkmanager.enable = true;
 
@@ -37,13 +26,7 @@ in
         key-mgmt = "wpa-psk";
         psk = "$HOME_WIFI_PASSWORD";
       };
-      ipv4 = {
-        method = "auto";
-        never-default = true; # no default route, so no internet
-        ignore-auto-dns = true;
-        route1 = "${builtins.elemAt timeServers 0}/32,${router}";
-        route2 = "${builtins.elemAt timeServers 1}/32,${router}";
-      };
+      ipv4.method = "auto";
       ipv6.method = "disabled";
     };
 
@@ -61,7 +44,11 @@ in
       ipv6.method = "disabled";
     };
 
-    networking.timeServers = timeServers;
+    # Cloudflare's, by address so the clock can be set before DNS and WARP work.
+    networking.timeServers = [
+      "162.159.200.1"
+      "162.159.200.123"
+    ];
 
     # <hostname>.local on the LAN, for ssh clover@<hostname>.local.
     services.avahi = {

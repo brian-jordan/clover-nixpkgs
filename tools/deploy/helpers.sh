@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Sourced by deploy.sh and secrets.sh: parses [-r|-l] <name>, sets $name, $repo, $target, $mdns,
-# $vault, $secrets_dir and $tunnel_address, and finds a route to the board: Wi-Fi, then the
-# Cloudflare tunnel (remote), then the cable (local). -r or -l uses only that route.
+# $vault and $secrets_dir, and finds a route to the board: Wi-Fi, then its Mesh IP (remote), then
+# the cable (local). -r or -l uses only that route.
 
 routes=(wifi remote local)
 case "${1:-}" in
@@ -18,8 +18,13 @@ openssl() { nix run --inputs-from "$repo" nixpkgs#openssl -- "$@"; }
 vault=op://clover
 # shellcheck disable=SC2034 # used by deploy.sh and secrets.sh
 secrets_dir="$(config clover.secretsDir --raw)"
-tunnel_address="$(config cloudflare.tunnelAddress --raw)"
 mdns="$name.local"
+
+# The board's Mesh IP from its newest WARP registration, or nothing. Needs cf signed in.
+mesh_ip() {
+  cf zero-trust devices registrations list -q --search "$name" |
+    jq -r --arg name "$name" '[.[] | select(.device.name == $name)] | max_by(.last_seen_at) | .virtual_ipv4 // empty'
+}
 
 # Without an address on the board's network, give a fixed one to the wired port cabled
 # straight to the board: not Wi-Fi or Thunderbolt, with a link but no DHCP address. This
@@ -43,12 +48,16 @@ Mac an address on $subnet.0/24 yourself in System Settings > Network."
   sudo networksetup -setmanual "$service" "$subnet.4" 255.255.255.0
 }
 
-# Sets $target and $host for a route, and adds its SSH entry if missing. Every route keeps the
-# host key under <name>.
+# Sets $target and $host for a route, and adds or updates its SSH entry. Every route keeps the
+# host key under <name>. Fails if the route has no address.
 use() {
   case "$1" in
   wifi) target="$name" host="$mdns" ;;
-  remote) target="$name-remote" host="$tunnel_address" ;;
+  remote)
+    target="$name-remote"
+    host="$(mesh_ip)"
+    [ -n "$host" ] || return
+    ;;
   local)
     target="$name-local"
     host="$(config networking.networkmanager.ensureProfiles.profiles.ethernet.ipv4.address1 --raw)"
@@ -56,7 +65,11 @@ use() {
     setup_cable
     ;;
   esac
-  grep -qx "Host $target" "$conf" 2>/dev/null && return
+  if grep -qx "Host $target" "$conf" 2>/dev/null; then
+    # The Mesh IP changes when the board enrolls again.
+    sed -i '' "/^Host $target\$/,/^\$/s/^  HostName .*/  HostName $host/" "$conf"
+    return
+  fi
   cat >> "$conf" <<EOF
 
 # Added by tools/deploy
@@ -73,11 +86,11 @@ EOF
 }
 
 for route in "${routes[@]}"; do
-  use "$route"
+  use "$route" || continue
   if seen="$(ssh -o ConnectTimeout=5 "$target" hostname)"; then break; fi
 done
 [ -n "$seen" ] ||
-  fail "$name does not answer over ${routes[*]}. Is the board on? Remote needs the Cloudflare One client connected."
+  fail "$name does not answer over ${routes[*]}. Is the board on? Remote needs cf signed in and the Cloudflare One client connected."
 [ "$seen" = "$name" ] || fail "the board at $host is $seen, not $name"
 echo "Using $target ($host)."
 

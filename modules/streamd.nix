@@ -50,23 +50,16 @@ in
       description = "H.264 bitrate in kbit/s.";
     };
 
-    connectionInterface = mkOption {
-      type = types.str;
-      example = "wlan0";
-      description = "Network interface viewers connect on. Its firewall is opened to WebRTC.";
+    connectionInterfaces = mkOption {
+      type = types.listOf types.str;
+      example = [ "wlan0" ];
+      description = "Network interfaces viewers connect on. Their firewall is opened to WebRTC.";
     };
 
     secretsDir = mkOption {
       type = types.str;
       example = "/etc/secrets";
       description = "Directory holding mediamtx.env, mediamtx.key and mediamtx.crt.";
-    };
-
-    additionalAddresses = mkOption {
-      type = types.listOf types.str;
-      default = [ ];
-      example = [ "10.77.0.1" ];
-      description = "Extra addresses viewers can reach the video at.";
     };
 
     logLevel = mkOption {
@@ -155,7 +148,7 @@ in
         inherit rtspAddress;
         rtspTransports = [ "tcp" ];
 
-        # No STUN: no internet.
+        # No STUN: viewers are on the LAN or the Mesh, and WARP would hide the public address.
         webrtc = true;
         webrtcAddress = ":${toString webrtcPort}";
         webrtcEncryption = true;
@@ -164,8 +157,7 @@ in
         webrtcLocalUDPAddress = ":${toString webrtcUdpPort}";
         webrtcLocalTCPAddress = "";
         webrtcIPsFromInterfaces = true;
-        webrtcIPsFromInterfacesList = [ cfg.connectionInterface ];
-        webrtcAdditionalHosts = cfg.additionalAddresses;
+        webrtcIPsFromInterfacesList = cfg.connectionInterfaces;
         webrtcICEServers2 = [ ];
 
         rtmp = false;
@@ -186,9 +178,9 @@ in
       ];
     };
 
-    networking.firewall.interfaces.${cfg.connectionInterface} = {
+    networking.firewall.interfaces = lib.genAttrs cfg.connectionInterfaces (_: {
       allowedTCPPorts = [ webrtcPort ];
       allowedUDPPorts = [ webrtcUdpPort ];
-    };
+    });
   };
 }
