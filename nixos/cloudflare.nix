@@ -76,10 +76,6 @@ in
       openFirewall = false; # outbound only
     };
 
-    systemd.tmpfiles.rules = [
-      "L+ ${config.services.cloudflare-warp.rootDir}/mdm.xml - - - - ${mdmFile}"
-    ];
-
     # WARP rewrites /etc/resolv.conf while connected, so NetworkManager must leave it alone. Until
     # then, resolvconf writes this once at boot.
     networking.networkmanager.dns = "none";
@@ -113,7 +109,15 @@ in
         "resolvconf.service"
       ];
       unitConfig.ConditionPathExists = mdmFile;
-      serviceConfig.ExecStartPre = "+${nft} '${allowWarp}'";
+      serviceConfig = {
+        ExecStartPre = [
+          # Copied: WARP won't read its MDM file through a symlink.
+          "+${pkgs.coreutils}/bin/cp --remove-destination ${mdmFile} ${config.services.cloudflare-warp.rootDir}/mdm.xml"
+          "+${nft} '${allowWarp}'"
+        ];
+        # Without nscd, WARP resolves names itself, so allowWarp covers its DNS too.
+        InaccessiblePaths = [ "/run/nscd" ];
+      };
     };
   };
 }
