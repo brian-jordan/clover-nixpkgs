@@ -31,7 +31,7 @@ for secret in "${secrets[@]}"; do
     ;;
   cert)
     san="DNS:$mdns"
-    ip="$(mesh_ip)"
+    ip="$(mesh_ip || true)"
     if [ -n "$ip" ]; then
       san+=",IP:$ip"
     else
@@ -50,11 +50,11 @@ for secret in "${secrets[@]}"; do
     ;;
   cloudflare)
     id="$(op read "$vault/cloudflare/warp-client-id")"
-    secret="$(op read "$vault/cloudflare/warp-client-secret")"
+    client_secret="$(op read "$vault/cloudflare/warp-client-secret")"
     put warp-mdm.xml "<dict>
   <key>organization</key><string>clover-access</string>
   <key>auth_client_id</key><string>$id</string>
-  <key>auth_client_secret</key><string>$secret</string>
+  <key>auth_client_secret</key><string>$client_secret</string>
   <key>auto_connect</key><integer>1</integer>
   <key>onboarding</key><false/>
 </dict>"

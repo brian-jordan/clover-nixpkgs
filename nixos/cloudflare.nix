@@ -16,21 +16,29 @@ let
   warpUnit = "cloudflare-warp.service";
   killswitchUnit = "warp-killswitch.service";
 
-  killswitch = pkgs.writeText "warp-killswitch.nft" ''
-    table ${table}
-    delete table ${table}
-    table ${table} {
-      chain warp {
+  # Checked at build time: if it failed to load at boot, the board would be online unfiltered.
+  killswitch = pkgs.writeTextFile {
+    name = "warp-killswitch.nft";
+    checkPhase = ''
+      ${lib.getExe' pkgs.buildPackages.util-linux "unshare"} -rn \
+        ${lib.getExe pkgs.buildPackages.nftables} --check --file "$target"
+    '';
+    text = ''
+      table ${table}
+      delete table ${table}
+      table ${table} {
+        chain warp {
+        }
+        chain output {
+          type filter hook output priority filter; policy drop;
+          oifname { "lo", "${config.cloudflare.warpInterface}" } accept
+          ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept
+          ip daddr { ${lib.concatStringsSep ", " config.networking.timeServers} } udp dport 123 accept
+          jump warp
+        }
       }
-      chain output {
-        type filter hook output priority filter; policy drop;
-        oifname { "lo", "${config.cloudflare.warpInterface}" } accept
-        ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept
-        ip daddr { ${lib.concatStringsSep ", " config.networking.timeServers} } udp dport 123 accept
-        jump warp
-      }
-    }
-  '';
+    '';
+  };
 
   # WARP's own traffic (tunnel, enrollment, DNS), matched by its cgroup, which only exists once
   # the service starts.
@@ -49,6 +57,10 @@ in
 
   config = {
     nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "cloudflare-warp";
+
+    # Replies from Cloudflare arrive on Wi-Fi, but WARP routes Cloudflare's addresses through its
+    # interface, so a strict reverse-path check would drop its own tunnel.
+    networking.firewall.checkReversePath = "loose";
 
     services.cloudflare-warp = {
       enable = true;
