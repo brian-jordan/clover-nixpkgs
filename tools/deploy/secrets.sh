@@ -43,7 +43,7 @@ for secret in "${secrets[@]}"; do
     restart+=(mediamtx)
     ;;
   tunnel)
-    token="$(op read "$vault/clover-tunnel/password")"
+    token="$(op read "$vault/cloudflare/clover-tunnel")"
     put cloudflared.token "$token"
     restart+=(cloudflared)
     ;;
